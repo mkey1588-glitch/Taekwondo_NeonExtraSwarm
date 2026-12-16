@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 480" fill="none">
+  <defs>
+    <linearGradient id="arenaBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#080D18" />
+      <stop offset="50%" stop-color="#0E1525" />
+      <stop offset="100%" stop-color="#140C14" />
+    </linearGradient>
+    <radialGradient id="chungSpot" cx="25%" cy="35%" r="48%">
+      <stop offset="0%" stop-color="#1E6BFF" stop-opacity="0.4" />
+      <stop offset="100%" stop-color="#1E6BFF" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="hongSpot" cx="75%" cy="35%" r="48%">
+      <stop offset="0%" stop-color="#E63946" stop-opacity="0.38" />
+      <stop offset="100%" stop-color="#E63946" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="matOuter" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#9B2230" stop-opacity="0.88" />
+      <stop offset="100%" stop-color="#5D131D" stop-opacity="0.95" />
+    </linearGradient>
+    <linearGradient id="matInner" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1E5BD6" stop-opacity="0.9" />
+      <stop offset="100%" stop-color="#0F2D6E" stop-opacity="0.95" />
+    </linearGradient>
+    <filter id="sparkGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="6" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="480" fill="url(#arenaBg)" />
+  <rect width="1200" height="480" fill="url(#chungSpot)" />
+  <rect width="1200" height="480" fill="url(#hongSpot)" />
+
+  <!-- Stadium Crowd Tier Arcs -->
+  <g stroke="#F5F2EB" stroke-opacity="0.06" stroke-width="1.5">
+    <path d="M 40,210 Q 600,115 1160,210" />
+    <path d="M 80,175 Q 600,85 1120,175" />
+    <path d="M 140,140 Q 600,58 1060,140" />
+  </g>
+
+  <!-- Overhead Broadcast Lighting Trusses -->
+  <g opacity="0.24">
+    <polygon points="240,0 320,0 500,320 260,320" fill="#1E6BFF" />
+    <polygon points="880,0 960,0 940,320 700,320" fill="#E63946" />
+    <polygon points="560,0 640,0 740,340 460,340" fill="#F0B93A" opacity="0.55" />
+  </g>
+
+  <!-- Authentic 8m x 8m Octagonal Olympic Competition Mat (Perspective) -->
+  <!-- Outer Red Warning Zone -->
+  <polygon points="315,270 885,270 1075,355 965,445 235,445 125,355" fill="url(#matOuter)" stroke="#FF5A67" stroke-opacity="0.55" stroke-width="2" />
+  <!-- Inner Blue Contest Area -->
+  <polygon points="370,290 830,290 975,355 890,418 310,418 225,355" fill="url(#matInner)" stroke="#7CB0FF" stroke-opacity="0.65" stroke-width="2" />
+
+  <!-- Mat Center Contest Marks (Chung & Hong Starting Lines) -->
+  <line x1="470" y1="355" x2="530" y2="355" stroke="#4C8DFF" stroke-width="4" stroke-linecap="round" />
+  <line x1="670" y1="355" x2="730" y2="355" stroke="#FF5A67" stroke-width="4" stroke-linecap="round" />
+  <circle cx="600" cy="355" r="24" stroke="#F0B93A" stroke-opacity="0.4" stroke-width="1.5" stroke-dasharray="4 4" />
+
+  <!-- CHUNG (Blue Hogu) Spinning Head Kick Fighter -->
+  <g transform="translate(360, 145)">
+    <ellipse cx="90" cy="212" rx="54" ry="11" fill="#000" fill-opacity="0.45" />
+    <!-- Standing leg -->
+    <path d="M 86,120 L 76,208 L 96,208 L 106,124 Z" fill="#F5F2EB" />
+    <!-- High Spinning Kick Leg -->
+    <path d="M 104,114 L 196,68 L 240,56 L 246,72 L 198,94 L 112,132 Z" fill="#F5F2EB" />
+    <!-- Blue Hogu (Body Protector) -->
+    <path d="M 68,54 L 118,52 L 122,122 L 72,124 Z" fill="#1E6BFF" stroke="#80B3FF" stroke-width="2" />
+    <circle cx="96" cy="86" r="14" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="2" />
+    <!-- Blue Headgear -->
+    <circle cx="90" cy="30" r="20" fill="#1E6BFF" stroke="#9EC5FF" stroke-width="2" />
+    <!-- Spinning Energy Trail -->
+    <path d="M 122,95 Q 195,28 250,58" stroke="#4C8DFF" stroke-width="6" stroke-linecap="round" fill="none" filter="url(#sparkGlow)" />
+  </g>
+
+  <!-- HONG (Red Hogu) Counter Fighter -->
+  <g transform="translate(650, 155)">
+    <ellipse cx="95" cy="204" rx="54" ry="11" fill="#000" fill-opacity="0.45" />
+    <!-- Legs -->
+    <path d="M 86,118 L 62,202 L 82,202 L 102,124 Z" fill="#F5F2EB" />
+    <path d="M 108,118 L 134,202 L 154,202 L 124,120 Z" fill="#F5F2EB" />
+    <!-- Red Hogu -->
+    <path d="M 76,52 L 128,54 L 126,124 L 78,122 Z" fill="#E63946" stroke="#FF8A93" stroke-width="2" />
+    <circle cx="102" cy="86" r="14" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="2" />
+    <!-- Red Headgear -->
+    <circle cx="96" cy="28" r="20" fill="#E63946" stroke="#FF99A1" stroke-width="2" />
+  </g>
+
+  <!-- PSS Impact Flash & Sensor Ring -->
+  <g transform="translate(612, 204)" filter="url(#sparkGlow)">
+    <circle r="38" stroke="#F0B93A" stroke-width="2.5" stroke-dasharray="6 5" opacity="0.85" />
+    <circle r="18" fill="#FFD466" fill-opacity="0.45" />
+    <path d="M0,-30 L5,-5 L30,0 L5,5 L0,30 L-5,5 L-30,0 L-5,-5 Z" fill="#FFFFFF" />
+  </g>
+</svg>

@@ -1,0 +1,221 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 720" fill="none">
+  <defs>
+    <linearGradient id="bgSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#070A10" />
+      <stop offset="55%" stop-color="#0D1422" />
+      <stop offset="100%" stop-color="#080B11" />
+    </linearGradient>
+    <radialGradient id="centerSpotlight" cx="56%" cy="38%" r="48%">
+      <stop offset="0%" stop-color="#F0B93A" stop-opacity="0.22" />
+      <stop offset="40%" stop-color="#1E6BFF" stop-opacity="0.11" />
+      <stop offset="100%" stop-color="#090C12" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="chungBeam" cx="18%" cy="22%" r="45%">
+      <stop offset="0%" stop-color="#1E6BFF" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#1E6BFF" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="hongBeam" cx="88%" cy="26%" r="42%">
+      <stop offset="0%" stop-color="#E63946" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#E63946" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="floorWood" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#161D2B" />
+      <stop offset="35%" stop-color="#111622" />
+      <stop offset="100%" stop-color="#070A10" />
+    </linearGradient>
+    <linearGradient id="screenGlow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F0B93A" stop-opacity="0.14" />
+      <stop offset="60%" stop-color="#F5F2EB" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#090C12" stop-opacity="0.02" />
+    </linearGradient>
+    <linearGradient id="goldLine" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#F0B93A" stop-opacity="0" />
+      <stop offset="25%" stop-color="#F0B93A" stop-opacity="0.55" />
+      <stop offset="50%" stop-color="#FFD466" stop-opacity="0.9" />
+      <stop offset="75%" stop-color="#F0B93A" stop-opacity="0.55" />
+      <stop offset="100%" stop-color="#F0B93A" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="lightCone" x1="0.5" y1="0" x2="0.5" y2="1">
+      <stop offset="0%" stop-color="#F5F2EB" stop-opacity="0.15" />
+      <stop offset="65%" stop-color="#F0B93A" stop-opacity="0.05" />
+      <stop offset="100%" stop-color="#F0B93A" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="energyArcBlue" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#4C8DFF" stop-opacity="0.95" />
+      <stop offset="100%" stop-color="#1E6BFF" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="energyArcRed" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FF5A67" stop-opacity="0.9" />
+      <stop offset="100%" stop-color="#E63946" stop-opacity="0" />
+    </linearGradient>
+    <filter id="softBlur" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="16" />
+    </filter>
+    <filter id="glowTight" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="4" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+    <pattern id="changsal" width="44" height="44" patternUnits="userSpaceOnUse">
+      <rect width="44" height="44" fill="none" stroke="#F0B93A" stroke-opacity="0.14" stroke-width="1" />
+      <path d="M22 0 V44 M0 22 H44" stroke="#F5F2EB" stroke-opacity="0.08" stroke-width="0.75" />
+    </pattern>
+  </defs>
+
+  <!-- Deep Neo-Dojang Backdrop -->
+  <rect width="1600" height="720" fill="url(#bgSky)" />
+  <rect width="1600" height="720" fill="url(#chungBeam)" />
+  <rect width="1600" height="720" fill="url(#hongBeam)" />
+  <rect width="1600" height="720" fill="url(#centerSpotlight)" />
+
+  <!-- Architectural Korean Hanok Eaves & Overhead Structural Beams -->
+  <path d="M0 0 H1600 V88 Q1200 122 800 112 Q400 122 0 88 Z" fill="#0A0E17" stroke="#F0B93A" stroke-opacity="0.22" stroke-width="1.5" />
+  <g stroke="#F0B93A" stroke-opacity="0.12" stroke-width="1.2">
+    <line x1="140" y1="0" x2="180" y2="105" />
+    <line x1="300" y1="0" x2="320" y2="112" />
+    <line x1="480" y1="0" x2="490" y2="116" />
+    <line x1="1120" y1="0" x2="1110" y2="116" />
+    <line x1="1300" y1="0" x2="1280" y2="112" />
+    <line x1="1460" y1="0" x2="1420" y2="105" />
+  </g>
+
+  <!-- Left & Right Backlit Changsal (Korean Wooden Lattice) Wall Panels -->
+  <g>
+    <rect x="64" y="138" width="280" height="330" rx="4" fill="url(#screenGlow)" stroke="#F0B93A" stroke-opacity="0.24" stroke-width="1.5" />
+    <rect x="64" y="138" width="280" height="330" rx="4" fill="url(#changsal)" />
+    <rect x="1256" y="138" width="280" height="330" rx="4" fill="url(#screenGlow)" stroke="#F0B93A" stroke-opacity="0.24" stroke-width="1.5" />
+    <rect x="1256" y="138" width="280" height="330" rx="4" fill="url(#changsal)" />
+  </g>
+
+  <!-- Vertical Pillar Beams -->
+  <rect x="356" y="102" width="26" height="388" fill="#0B101A" stroke="#F5F2EB" stroke-opacity="0.08" />
+  <rect x="1218" y="102" width="26" height="388" fill="#0B101A" stroke="#F5F2EB" stroke-opacity="0.08" />
+
+  <!-- Overhead Volumetric Spotlight Cone -->
+  <polygon points="880,104 1160,104 1390,640 660,640" fill="url(#lightCone)" />
+
+  <!-- Giant Luminous Taegeuk & Palgwae Halo Behind Focal Martial Artist -->
+  <g transform="translate(1030, 315)" opacity="0.9">
+    <!-- Outer Sacred Rings -->
+    <circle r="215" stroke="#F0B93A" stroke-opacity="0.2" stroke-width="1.2" stroke-dasharray="6 8" />
+    <circle r="184" stroke="#F5F2EB" stroke-opacity="0.14" stroke-width="1" />
+    <circle r="138" fill="#0B111C" fill-opacity="0.72" stroke="#F0B93A" stroke-opacity="0.35" stroke-width="1.5" />
+
+    <!-- Authentic Taegeuk Dual Swirl -->
+    <g opacity="0.72" filter="url(#glowTight)">
+      <path d="M 0,-116 A 116,116 0 0,1 0,116 A 58,58 0 0,1 0,0 A 58,58 0 0,0 0,-116 Z" fill="#E63946" fill-opacity="0.82" />
+      <path d="M 0,116 A 116,116 0 0,1 0,-116 A 58,58 0 0,1 0,0 A 58,58 0 0,0 0,116 Z" fill="#1E6BFF" fill-opacity="0.85" />
+    </g>
+
+    <!-- Palgwae Trigram Marks around Halo -->
+    <g stroke="#F0B93A" stroke-width="4" stroke-linecap="round" stroke-opacity="0.58">
+      <!-- Top (Geon ☰) -->
+      <g transform="translate(0, -162)">
+        <line x1="-22" y1="-9" x2="22" y2="-9" />
+        <line x1="-22" y1="0" x2="22" y2="0" />
+        <line x1="-22" y1="9" x2="22" y2="9" />
+      </g>
+      <!-- Bottom (Gon ☷) -->
+      <g transform="translate(0, 162)">
+        <line x1="-22" y1="-9" x2="-4" y2="-9" /><line x1="4" y1="-9" x2="22" y2="-9" />
+        <line x1="-22" y1="0" x2="-4" y2="0" /><line x1="4" y1="0" x2="22" y2="0" />
+        <line x1="-22" y1="9" x2="-4" y2="9" /><line x1="4" y1="9" x2="22" y2="9" />
+      </g>
+      <!-- Left (Ri ☲) -->
+      <g transform="translate(-162, 0) rotate(-90)">
+        <line x1="-22" y1="-9" x2="22" y2="-9" />
+        <line x1="-22" y1="0" x2="-4" y2="0" /><line x1="4" y1="0" x2="22" y2="0" />
+        <line x1="-22" y1="9" x2="22" y2="9" />
+      </g>
+      <!-- Right (Gam ☵) -->
+      <g transform="translate(162, 0) rotate(90)">
+        <line x1="-22" y1="-9" x2="-4" y2="-9" /><line x1="4" y1="-9" x2="22" y2="-9" />
+        <line x1="-22" y1="0" x2="22" y2="0" />
+        <line x1="-22" y1="9" x2="-4" y2="9" /><line x1="4" y1="9" x2="22" y2="9" />
+      </g>
+    </g>
+  </g>
+
+  <!-- Polished Perspective Dojang Hardwood Floor -->
+  <polygon points="0,490 1600,490 1600,720 0,720" fill="url(#floorWood)" />
+  <line x1="0" y1="490" x2="1600" y2="490" stroke="url(#goldLine)" stroke-width="2" />
+
+  <!-- Floor Perspective Seam Lines -->
+  <g stroke="#F5F2EB" stroke-opacity="0.06" stroke-width="1">
+    <line x1="800" y1="490" x2="800" y2="720" />
+    <line x1="650" y1="490" x2="460" y2="720" />
+    <line x1="500" y1="490" x2="140" y2="720" />
+    <line x1="950" y1="490" x2="1140" y2="720" />
+    <line x1="1100" y1="490" x2="1460" y2="720" />
+    <line x1="0" y1="538" x2="1600" y2="538" />
+    <line x1="0" y1="598" x2="1600" y2="598" />
+    <line x1="0" y1="670" x2="1600" y2="670" />
+  </g>
+
+  <!-- Illuminated Floor Octagon Ring under Martial Artist -->
+  <ellipse cx="1030" cy="548" rx="235" ry="42" fill="#1E6BFF" fill-opacity="0.09" filter="url(#softBlur)" />
+  <polygon points="880,520 1180,520 1265,552 1180,584 880,584 795,552" fill="none" stroke="#F0B93A" stroke-opacity="0.32" stroke-width="1.5" />
+
+  <!-- Dynamic Stylized Taekwondo Grandmaster Silhouette (High Side Kick / Yeop-chagi) -->
+  <g transform="translate(885, 195)">
+    <!-- Energy Brush Arcs -->
+    <path d="M 155,145 Q 255,48 345,78" stroke="url(#energyArcBlue)" stroke-width="10" stroke-linecap="round" fill="none" filter="url(#glowTight)" />
+    <path d="M 140,170 Q 245,98 332,102" stroke="url(#energyArcRed)" stroke-width="4" stroke-linecap="round" fill="none" opacity="0.85" />
+
+    <!-- Floor Shadow -->
+    <ellipse cx="122" cy="355" rx="74" ry="14" fill="#000000" fill-opacity="0.58" />
+
+    <!-- Standing Pivot Leg (Crisp Dobok Pants) -->
+    <path d="M 122,208 L 106,278 L 116,348 L 136,348 L 138,278 L 146,216 Z" fill="#F5F2EB" stroke="#1E293B" stroke-width="2" />
+    <!-- Supporting Foot -->
+    <path d="M 114,348 L 96,356 L 140,356 L 136,346 Z" fill="#D4C7B4" />
+
+    <!-- Extended High Yeop-chagi Kicking Leg -->
+    <path d="M 140,192 L 222,135 L 298,86 L 310,104 L 236,158 L 154,218 Z" fill="#F5F2EB" stroke="#1E293B" stroke-width="2" />
+    <!-- Kicking Foot Blade (Balkal) -->
+    <path d="M 296,86 L 326,70 L 334,88 L 308,105 Z" fill="#E6D5BE" stroke="#F0B93A" stroke-width="1.5" />
+
+    <!-- Torso Dobok Top -->
+    <path d="M 96,118 L 160,114 L 168,205 L 108,212 Z" fill="#FFFFFF" stroke="#1E293B" stroke-width="2" />
+    <!-- Black Belt V-Neck Collar (Dan Rank) -->
+    <path d="M 116,116 L 132,158 L 148,115" fill="none" stroke="#111722" stroke-width="7" stroke-linejoin="round" />
+
+    <!-- Black Belt & Flowing Tails -->
+    <path d="M 105,196 L 168,191 L 169,207 L 106,212 Z" fill="#111622" stroke="#F0B93A" stroke-width="1" />
+    <path d="M 126,204 Q 95,244 74,274 L 88,280 Q 112,248 136,208 Z" fill="#111622" />
+    <path d="M 138,206 Q 152,248 166,278 L 178,272 Q 164,242 148,205 Z" fill="#111622" />
+    <!-- Gold Dan Stripe on Belt Tail -->
+    <line x1="81" y1="264" x2="93" y2="270" stroke="#F0B93A" stroke-width="3" />
+
+    <!-- Guarding Arms -->
+    <path d="M 104,126 L 66,154 L 84,184 L 116,162 Z" fill="#F5F2EB" stroke="#1E293B" stroke-width="2" />
+    <path d="M 154,124 L 194,150 L 178,176 L 144,154 Z" fill="#F5F2EB" stroke="#1E293B" stroke-width="2" />
+    <circle cx="80" cy="186" r="10" fill="#E6D5BE" />
+    <circle cx="188" cy="166" r="10" fill="#E6D5BE" />
+
+    <!-- Head -->
+    <circle cx="122" cy="84" r="24" fill="#E6D5BE" />
+    <path d="M 98,82 Q 100,56 126,58 Q 146,60 144,78 Q 126,70 98,82 Z" fill="#111722" />
+
+    <!-- Golden Impact Star at Kick Apex -->
+    <g transform="translate(332, 76)" filter="url(#glowTight)">
+      <circle r="16" fill="#F0B93A" fill-opacity="0.28" />
+      <path d="M0,-22 L4,-4 L22,0 L4,4 L0,22 L-4,4 L-22,0 L-4,-4 Z" fill="#FFD466" />
+    </g>
+  </g>
+
+  <!-- Subtle Floating Dust / Spirit Motes -->
+  <g fill="#FFD466" opacity="0.55">
+    <circle cx="760" cy="240" r="2" />
+    <circle cx="840" cy="180" r="1.5" />
+    <circle cx="1190" cy="210" r="2.2" />
+    <circle cx="1280" cy="340" r="1.8" />
+    <circle cx="920" cy="430" r="1.6" />
+    <circle cx="1140" cy="450" r="2" />
+  </g>
+
+  <!-- Subtle Left Vignette for Hero Typography Readability -->
+  <rect width="780" height="720" fill="url(#bgSky)" opacity="0.58" />
+</svg>

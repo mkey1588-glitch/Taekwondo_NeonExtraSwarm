@@ -1,0 +1,559 @@
+import type { AudioSettings } from '../types/taekwondo';
+
+/**
+ * Procedural Web Audio Engine for Kukkiwon Neo-Dojang
+ * Zero external audio files — 100% synthesized Korean Buk drum, clapper,
+ * kick whoosh, Hogu thud, Olympic PSS chimes (1-5pt), Gam-jeom buzz,
+ * referee whistle, Kihap shockwave, promotion fanfare, and ko-KR Web Speech.
+ */
+class SoundEngine {
+  private ctx: AudioContext | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
+  private settings: AudioSettings = {
+    muted: false,
+    volume: 0.72,
+    sfxEnabled: true,
+    voiceEnabled: true,
+  };
+
+  private getContext(): AudioContext | null {
+    if (typeof window === 'undefined') return null;
+    if (this.settings.muted || !this.settings.sfxEnabled) return null;
+    if (!this.ctx) {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext })
+          .webkitAudioContext;
+      if (!AudioCtx) return null;
+      try {
+        this.ctx = new AudioCtx();
+      } catch {
+        return null;
+      }
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  }
+
+  private getNoiseBuffer(ctx: AudioContext): AudioBuffer {
+    if (this.noiseBuffer && this.noiseBuffer.sampleRate === ctx.sampleRate) {
+      return this.noiseBuffer;
+    }
+    const length = Math.floor(ctx.sampleRate * 1.0);
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    this.noiseBuffer = buffer;
+    return buffer;
+  }
+
+  private gainScale(multiplier = 1): number {
+    return Math.max(0.0001, Math.min(1, this.settings.volume * multiplier));
+  }
+
+  public unlockAudio(): void {
+    this.getContext();
+  }
+
+  public setSettings(next: Partial<AudioSettings>): void {
+    this.settings = { ...this.settings, ...next };
+    if (this.settings.muted && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore browser speech cancel restrictions
+      }
+    }
+  }
+
+  public getSettings(): AudioSettings {
+    return { ...this.settings };
+  }
+
+  /** Deep traditional Korean Buk drum beat */
+  public playBukDrum(intensity = 1): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const clamped = Math.max(0.3, Math.min(1.4, intensity));
+
+    // Membrane fundamental
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(118 * (0.95 + clamped * 0.08), now);
+    osc.frequency.exponentialRampToValueAtTime(48, now + 0.14);
+    osc.frequency.exponentialRampToValueAtTime(36, now + 0.42);
+
+    gain.gain.setValueAtTime(this.gainScale(0.75 * clamped), now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.48);
+
+    // Warm overtone resonance
+    const overtone = ctx.createOscillator();
+    const overtoneGain = ctx.createGain();
+    overtone.type = 'triangle';
+    overtone.frequency.setValueAtTime(185, now);
+    overtone.frequency.exponentialRampToValueAtTime(92, now + 0.12);
+    overtoneGain.gain.setValueAtTime(this.gainScale(0.24 * clamped), now);
+    overtoneGain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+
+    overtone.connect(overtoneGain);
+    overtoneGain.connect(ctx.destination);
+    overtone.start(now);
+    overtone.stop(now + 0.22);
+
+    // Mallet attack transient
+    const noise = ctx.createBufferSource();
+    noise.buffer = this.getNoiseBuffer(ctx);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(620, now);
+    filter.Q.setValueAtTime(2.2, now);
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(this.gainScale(0.25 * clamped), now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+
+    noise.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(ctx.destination);
+    noise.start(now);
+    noise.stop(now + 0.05);
+  }
+
+  /** Crisp Korean wooden ceremonial clapper (Bak) */
+  public playClapper(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    [0, 0.014].forEach((offset, idx) => {
+      const t = now + offset;
+      const noise = ctx.createBufferSource();
+      noise.buffer = this.getNoiseBuffer(ctx);
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(idx === 0 ? 1850 : 2400, t);
+      filter.Q.setValueAtTime(4.5, t);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(this.gainScale(idx === 0 ? 0.55 : 0.4), t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.065);
+
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      noise.start(t);
+      noise.stop(t + 0.075);
+
+      // Wood body resonant ping
+      const wood = ctx.createOscillator();
+      const wGain = ctx.createGain();
+      wood.type = 'triangle';
+      wood.frequency.setValueAtTime(idx === 0 ? 920 : 1240, t);
+      wood.frequency.exponentialRampToValueAtTime(580, t + 0.04);
+      wGain.gain.setValueAtTime(this.gainScale(0.22), t);
+      wGain.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
+
+      wood.connect(wGain);
+      wGain.connect(ctx.destination);
+      wood.start(t);
+      wood.stop(t + 0.05);
+    });
+  }
+
+  /** Crisp Dobok snap & kick air whoosh */
+  public playKickWhoosh(power = 1): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const p = Math.max(0.5, Math.min(1.5, power));
+
+    const noise = ctx.createBufferSource();
+    noise.buffer = this.getNoiseBuffer(ctx);
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(320, now);
+    filter.frequency.exponentialRampToValueAtTime(1900 * p, now + 0.09);
+    filter.frequency.exponentialRampToValueAtTime(480, now + 0.22);
+    filter.Q.setValueAtTime(1.8, now);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(this.gainScale(0.38 * p), now + 0.07);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    noise.start(now);
+    noise.stop(now + 0.25);
+  }
+
+  /** Heavy Hogu chest-protector impact thud */
+  public playHoguThud(power = 1): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const p = Math.max(0.5, Math.min(1.5, power));
+
+    // Low chest-guard thump
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(155 * p, now);
+    osc.frequency.exponentialRampToValueAtTime(42, now + 0.11);
+    gain.gain.setValueAtTime(this.gainScale(0.68 * p), now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.17);
+
+    // Leather slap transient
+    const noise = ctx.createBufferSource();
+    noise.buffer = this.getNoiseBuffer(ctx);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1600, now);
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(this.gainScale(0.42 * p), now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+
+    noise.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(ctx.destination);
+    noise.start(now);
+    noise.stop(now + 0.075);
+  }
+
+  /** Olympic PSS Electronic Scoring Chimes — distinct signatures for 1/2/3/4/5 pts */
+  public playPssScore(points: 1 | 2 | 3 | 4 | 5): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    const patterns: Record<1 | 2 | 3 | 4 | 5, number[]> = {
+      1: [659.25], // E5 crisp punch ping
+      2: [659.25, 880], // E5 -> A5 body kick chime
+      3: [783.99, 987.77, 1318.51], // G5-B5-E6 head kick triad
+      4: [587.33, 880, 1174.66, 1479.98], // D5-A5-D6-F#6 turning body surge
+      5: [659.25, 880, 1174.66, 1318.51, 1760], // E5..A6 Olympic turning head fanfare
+    };
+
+    const notes = patterns[points] ?? patterns[2];
+    const spacing = points >= 4 ? 0.052 : 0.062;
+
+    notes.forEach((freq, i) => {
+      const t = now + i * spacing;
+      const osc = ctx.createOscillator();
+      const harmonic = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      osc.type = 'sine';
+      harmonic.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      harmonic.frequency.setValueAtTime(freq * 2, t);
+
+      const peak = this.gainScale(points >= 4 ? 0.34 : 0.28);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(peak, t + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + (i === notes.length - 1 ? 0.34 : 0.16));
+
+      const hGain = ctx.createGain();
+      hGain.gain.setValueAtTime(0.18, t);
+
+      osc.connect(gain);
+      harmonic.connect(hGain);
+      hGain.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc.start(t);
+      harmonic.start(t);
+      osc.stop(t + 0.36);
+      harmonic.stop(t + 0.36);
+    });
+  }
+
+  /** WT Gam-jeom Penalty Buzzer */
+  public playGamJeom(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    [0, 0.14].forEach((offset) => {
+      const t = now + offset;
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(165, t);
+      osc.frequency.linearRampToValueAtTime(140, t + 0.1);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(720, t);
+
+      gain.gain.setValueAtTime(this.gainScale(0.28), t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc.start(t);
+      osc.stop(t + 0.13);
+    });
+  }
+
+  /** Referee Pea-Whistle (Si-jak / Kal-yeo / Geuman) */
+  public playWhistle(style: 'short' | 'long' | 'double' = 'short'): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    const bursts =
+      style === 'double'
+        ? [
+            { start: 0, dur: 0.14 },
+            { start: 0.2, dur: 0.2 },
+          ]
+        : style === 'long'
+          ? [{ start: 0, dur: 0.42 }]
+          : [{ start: 0, dur: 0.18 }];
+
+    bursts.forEach(({ start, dur }) => {
+      const t = now + start;
+      const carrier = ctx.createOscillator();
+      const lfo = ctx.createOscillator();
+      const lfoGain = ctx.createGain();
+      const gain = ctx.createGain();
+
+      carrier.type = 'sine';
+      carrier.frequency.setValueAtTime(2880, t);
+      carrier.frequency.linearRampToValueAtTime(2980, t + dur * 0.4);
+      carrier.frequency.linearRampToValueAtTime(2820, t + dur);
+
+      lfo.type = 'sine';
+      lfo.frequency.setValueAtTime(34, t);
+      lfoGain.gain.setValueAtTime(115, t);
+
+      lfo.connect(lfoGain);
+      lfoGain.connect(carrier.frequency);
+
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(this.gainScale(0.22), t + 0.02);
+      gain.gain.setValueAtTime(this.gainScale(0.22), t + Math.max(0.03, dur - 0.04));
+      gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+
+      carrier.connect(gain);
+      gain.connect(ctx.destination);
+
+      carrier.start(t);
+      lfo.start(t);
+      carrier.stop(t + dur + 0.02);
+      lfo.stop(t + dur + 0.02);
+    });
+  }
+
+  /** Dramatic Kihap Martial Resonance Shockwave */
+  public playKihap(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Sub-bass shockwave impact
+    this.playBukDrum(1.25);
+
+    // Vocal formant breath burst ("KIHAP!")
+    const noise = ctx.createBufferSource();
+    noise.buffer = this.getNoiseBuffer(ctx);
+    const formant = ctx.createBiquadFilter();
+    formant.type = 'bandpass';
+    formant.frequency.setValueAtTime(950, now);
+    formant.frequency.exponentialRampToValueAtTime(2100, now + 0.08);
+    formant.frequency.exponentialRampToValueAtTime(750, now + 0.34);
+    formant.Q.setValueAtTime(3.2, now);
+
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(0.001, now);
+    nGain.gain.linearRampToValueAtTime(this.gainScale(0.45), now + 0.03);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+
+    noise.connect(formant);
+    formant.connect(nGain);
+    nGain.connect(ctx.destination);
+    noise.start(now);
+    noise.stop(now + 0.4);
+
+    // Brass / Gong harmonic resonance shimmer
+    [220, 330, 440, 659.25].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = idx % 2 === 0 ? 'sawtooth' : 'triangle';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.04, now + 0.09);
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1600, now);
+
+      gain.gain.setValueAtTime(this.gainScale(0.11), now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.48);
+    });
+  }
+
+  /** Ceremonial Korean Pentatonic Belt Promotion Fanfare */
+  public playPromotionFanfare(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Opening Buk cadence
+    this.playBukDrum(1.1);
+    setTimeout(() => this.playBukDrum(0.9), 220);
+
+    // Korean Pyeongjo pentatonic ascent (C5, D5, E5, G5, A5, C6)
+    const melody = [
+      { freq: 523.25, offset: 0.08, dur: 0.26 },
+      { freq: 587.33, offset: 0.22, dur: 0.26 },
+      { freq: 659.25, offset: 0.36, dur: 0.26 },
+      { freq: 783.99, offset: 0.52, dur: 0.32 },
+      { freq: 880.0, offset: 0.7, dur: 0.34 },
+      { freq: 1046.5, offset: 0.9, dur: 0.85 },
+    ];
+
+    melody.forEach(({ freq, offset, dur }) => {
+      const t = now + offset;
+      const osc = ctx.createOscillator();
+      const chime = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      osc.type = 'triangle';
+      chime.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      chime.frequency.setValueAtTime(freq * 2, t);
+
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(this.gainScale(0.28), t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+
+      const cGain = ctx.createGain();
+      cGain.gain.setValueAtTime(0.22, t);
+
+      osc.connect(gain);
+      chime.connect(cGain);
+      cGain.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc.start(t);
+      chime.start(t);
+      osc.stop(t + dur + 0.04);
+      chime.stop(t + dur + 0.04);
+    });
+  }
+
+  /** Subtle rhythm pulse tick for Poomsae tempo ring */
+  public playTick(accent = false): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(accent ? 1180 : 760, now);
+    gain.gain.setValueAtTime(this.gainScale(accent ? 0.16 : 0.09), now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.05);
+  }
+
+  /** Crisp UI confirmation / feedback */
+  public playUiClick(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(640, now);
+    osc.frequency.exponentialRampToValueAtTime(920, now + 0.03);
+    gain.gain.setValueAtTime(this.gainScale(0.1), now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.045);
+  }
+
+  public playSuccess(): void {
+    this.playPssScore(2);
+  }
+
+  public playError(): void {
+    this.playGamJeom();
+  }
+
+  /** Safe Web Speech API Korean pronunciation (ko-KR) */
+  public speakKorean(
+    text: string,
+    opts?: { rate?: number; pitch?: number }
+  ): boolean {
+    if (
+      typeof window === 'undefined' ||
+      !('speechSynthesis' in window) ||
+      this.settings.muted ||
+      !this.settings.voiceEnabled ||
+      !text.trim()
+    ) {
+      return false;
+    }
+    try {
+      const synth = window.speechSynthesis;
+      synth.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = 'ko-KR';
+      utterance.rate = opts?.rate ?? 0.92;
+      utterance.pitch = opts?.pitch ?? 1.0;
+      utterance.volume = Math.max(0, Math.min(1, this.settings.volume));
+
+      const voices = synth.getVoices();
+      const koVoice = voices.find((v) =>
+        v.lang.toLowerCase().startsWith('ko')
+      );
+      if (koVoice) {
+        utterance.voice = koVoice;
+      }
+      synth.speak(utterance);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+export const soundEngine = new SoundEngine();
+export default soundEngine;

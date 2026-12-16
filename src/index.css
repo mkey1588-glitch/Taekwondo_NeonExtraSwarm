@@ -1,0 +1,198 @@
+@import "tailwindcss";
+
+@theme {
+  /* Kukkiwon Modern Heritage / Neo-Dojang Palette */
+  --color-obsidian: #090C12;
+  --color-dojang-deep: #0E131D;
+  --color-dojang-surface: #111722;
+  --color-dojang-elevated: #172030;
+  --color-chung: #1E6BFF;
+  --color-chung-bright: #4C8DFF;
+  --color-hong: #E63946;
+  --color-hong-bright: #FF5A67;
+  --color-gold: #F0B93A;
+  --color-gold-bright: #FFD466;
+  --color-hanji: #F5F2EB;
+  --color-hanji-muted: #A9B2C3;
+  --color-jade: #22C58B;
+
+  /* Typography */
+  --font-display: "Cinzel", "Outfit", serif;
+  --font-sans: "Outfit", "Noto Sans KR", system-ui, -apple-system, sans-serif;
+  --font-korean: "Noto Sans KR", "Outfit", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: #090C12;
+    color: #F5F2EB;
+    font-family: var(--font-sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Custom sleek dark scrollbar */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #090C12;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(169, 178, 195, 0.22);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(240, 185, 58, 0.45);
+  }
+}
+
+/* Hide scrollbars cleanly on horizontally scrollable nav / strips */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Neo-Dojang Atmospheric Surfaces & Korean Changsal Lattice Accents         */
+/* -------------------------------------------------------------------------- */
+
+.dojang-backdrop {
+  background-color: #090C12;
+  background-image:
+    radial-gradient(ellipse 65% 45% at 18% 0%, rgba(30, 107, 255, 0.14), transparent 60%),
+    radial-gradient(ellipse 55% 40% at 86% 6%, rgba(230, 57, 70, 0.12), transparent 58%),
+    radial-gradient(ellipse 50% 35% at 50% 100%, rgba(240, 185, 58, 0.08), transparent 65%);
+}
+
+/* Subtle traditional Korean wooden lattice (Changsal) pattern */
+.korean-lattice {
+  background-image:
+    linear-gradient(rgba(245, 242, 235, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(245, 242, 235, 0.03) 1px, transparent 1px),
+    linear-gradient(rgba(240, 185, 58, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(240, 185, 58, 0.025) 1px, transparent 1px);
+  background-size: 96px 96px, 96px 96px, 24px 24px, 24px 24px;
+}
+
+.hud-card {
+  background: linear-gradient(155deg, rgba(23, 32, 48, 0.84) 0%, rgba(14, 19, 29, 0.92) 100%);
+  border: 1px solid rgba(245, 242, 235, 0.1);
+  box-shadow:
+    0 18px 40px -20px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(14px);
+}
+
+.hud-card-hover {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms ease,
+    box-shadow 220ms ease;
+}
+
+.hud-card-hover:hover {
+  transform: translateY(-2px);
+  border-color: rgba(240, 185, 58, 0.38);
+  box-shadow:
+    0 24px 48px -22px rgba(0, 0, 0, 0.95),
+    0 0 26px -10px rgba(240, 185, 58, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.glass-panel {
+  background: rgba(17, 23, 34, 0.72);
+  border: 1px solid rgba(245, 242, 235, 0.09);
+  backdrop-filter: blur(16px);
+}
+
+.chung-glow {
+  box-shadow: 0 0 28px -6px rgba(30, 107, 255, 0.55);
+}
+
+.hong-glow {
+  box-shadow: 0 0 28px -6px rgba(230, 57, 70, 0.55);
+}
+
+.gold-glow {
+  box-shadow: 0 0 28px -6px rgba(240, 185, 58, 0.45);
+}
+
+.font-display-regal {
+  font-family: var(--font-display);
+}
+
+.font-korean {
+  font-family: var(--font-korean);
+}
+
+.font-score {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Authentic stitched belt fabric texture */
+.belt-fabric {
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgba(255, 255, 255, 0.06) 0px,
+    rgba(255, 255, 255, 0.06) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.28),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.45);
+}
+
+/* Taegeuk dual accent gradient line */
+.taegeuk-accent-bar {
+  background: linear-gradient(90deg, #1E6BFF 0%, #F0B93A 50%, #E63946 100%);
+}
+
+/* Keyframes */
+@keyframes kihapPulse {
+  0% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(240, 185, 58, 0.65);
+  }
+  70% {
+    transform: scale(1.03);
+    box-shadow: 0 0 0 18px rgba(240, 185, 58, 0);
+  }
+  100% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(240, 185, 58, 0);
+  }
+}
+
+@keyframes subtleFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes shimmerSweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(200%);
+  }
+}
+
+.animate-kihap-pulse {
+  animation: kihapPulse 1.8s infinite;
+}
+
+.animate-float-slow {
+  animation: subtleFloat 4.5s ease-in-out infinite;
+}
