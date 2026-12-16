@@ -5,14 +5,15 @@ import {
   Play,
   Sparkles,
   Star,
-  Volume2,
 } from 'lucide-react';
 import type {
   PalgwaeTrigram,
   PoomsaeRecord,
   TaekwondoTenet,
 } from '../../types/taekwondo';
+import { useI18n } from '../../i18n';
 import { soundEngine } from '../../audio/soundEngine';
+import { KoreanTerm } from '../common/KoreanTerm';
 
 export interface PalgwaeWheelProps {
   trigrams: PalgwaeTrigram[];
@@ -21,10 +22,6 @@ export interface PalgwaeWheelProps {
   onTrainPoomsae: (formId: string) => void;
 }
 
-/**
- * Renders the 3 horizontal trigram bars (solid yang or broken yin)
- * oriented tangentially around the Palgwae compass wheel.
- */
 function TrigramBars({
   lines,
   color,
@@ -34,7 +31,6 @@ function TrigramBars({
   color: string;
   isSelected: boolean;
 }) {
-  // lines are bottom-to-top; render top bar at y=-11, middle y=0, bottom y=+11
   const ordered = [lines[2], lines[1], lines[0]];
   const barWidth = 34;
   const barHeight = 5.5;
@@ -92,6 +88,7 @@ export const PalgwaeWheel: React.FC<PalgwaeWheelProps> = ({
   poomsaeRecords,
   onTrainPoomsae,
 }) => {
+  const { pick } = useI18n();
   const [selectedId, setSelectedId] = useState<string>(
     trigrams[0]?.id ?? 'geon'
   );
@@ -111,23 +108,55 @@ export const PalgwaeWheel: React.FC<PalgwaeWheelProps> = ({
   const radius = 144;
   const center = 210;
 
+  const activeElement = pick({
+    zh: activeTrigram.elementZh,
+    en: activeTrigram.element,
+    ko: activeTrigram.elementKo,
+  });
+  const activeMeaning = pick({
+    zh: activeTrigram.meaningZh,
+    en: activeTrigram.meaning,
+    ko: activeTrigram.meaningKo,
+  });
+  const activePhilosophy = pick({
+    zh: activeTrigram.philosophyZh,
+    en: activeTrigram.philosophy,
+    ko: activeTrigram.philosophyKo,
+  });
+  const activePoomsaeName = pick({
+    zh: activeTrigram.poomsaeNameZh,
+    en: activeTrigram.poomsaeName,
+    ko: activeTrigram.poomsaeNameKo,
+  });
+
   return (
     <div className="space-y-8">
       {/* Upper Section: Interactive Compass Wheel + Illuminated Shrine Dossier */}
       <div className="grid items-center gap-6 lg:grid-cols-12">
         {/* Compass Wheel Container */}
         <div className="hud-card relative flex flex-col items-center justify-center rounded-2xl p-6 lg:col-span-6">
-          <div className="mb-2 flex w-full items-center justify-between">
+          <div className="mb-2 flex w-full flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-gold">
-                Taegeuk Palgwae · 태극 팔괘
-              </p>
-              <h3 className="font-display-regal text-xl font-bold text-hanji">
-                Eight Trigrams Philosophy Compass
+              <div className="flex items-center gap-2">
+                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-gold">
+                  {pick({
+                    zh: '太极八卦哲学罗盘',
+                    en: 'Taegeuk Palgwae',
+                    ko: '태극 팔괘 나침반',
+                  })}
+                </p>
+                <KoreanTerm hangul="태극 팔괘" romanization="Taegeuk Palgwae" size="xs" />
+              </div>
+              <h3 className="mt-1 font-display-regal text-xl font-bold text-hanji">
+                {pick({
+                  zh: '八卦方位与品势哲理图',
+                  en: 'Eight Trigrams Philosophy Compass',
+                  ko: '팔괘 철학 및 품새 연동 도감',
+                })}
               </h3>
             </div>
             <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-hanji-muted">
-              Click any Trigram
+              {pick({ zh: '点击任意卦象', en: 'Click any Trigram', ko: '괘를 클릭하세요' })}
             </span>
           </div>
 
@@ -149,10 +178,7 @@ export const PalgwaeWheel: React.FC<PalgwaeWheelProps> = ({
                 </clipPath>
               </defs>
 
-              {/* Ambient glow matching selected trigram */}
               <circle cx={center} cy={center} r="204" fill="url(#palgwae-aura)" />
-
-              {/* Outer ornate compass rings */}
               <circle
                 cx={center}
                 cy={center}
@@ -179,7 +205,6 @@ export const PalgwaeWheel: React.FC<PalgwaeWheelProps> = ({
                 strokeWidth="1.2"
               />
 
-              {/* Radial spoke lines */}
               {trigrams.map((trigram, idx) => {
                 const angleDeg = idx * 45 - 90;
                 const rad = (angleDeg * Math.PI) / 180;
@@ -202,15 +227,11 @@ export const PalgwaeWheel: React.FC<PalgwaeWheelProps> = ({
                 );
               })}
 
-              {/* Central Taegeuk (Chung / Hong Yin-Yang) Emblem */}
+              {/* Central Taegeuk Emblem */}
               <g clipPath="url(#taegeuk-clip)">
-                {/* Upper Crimson (Yang / Hong) */}
                 <rect x={center - 52} y={center - 52} width="104" height="52" fill="#E63946" />
-                {/* Lower Cobalt (Yin / Chung) */}
                 <rect x={center - 52} y={center} width="104" height="52" fill="#1E6BFF" />
-                {/* Left swirl lobe (Red) */}
                 <circle cx={center - 26} cy={center} r="26" fill="#E63946" />
-                {/* Right swirl lobe (Blue) */}
                 <circle cx={center + 26} cy={center} r="26" fill="#1E6BFF" />
               </g>
               <circle
@@ -231,7 +252,6 @@ export const PalgwaeWheel: React.FC<PalgwaeWheelProps> = ({
                 strokeDasharray="2 4"
               />
 
-              {/* 8 Clickable Trigram Medallions */}
               {trigrams.map((trigram, idx) => {
                 const angleDeg = idx * 45 - 90;
                 const rad = (angleDeg * Math.PI) / 180;
@@ -252,11 +272,10 @@ export const PalgwaeWheel: React.FC<PalgwaeWheelProps> = ({
                     }}
                     role="button"
                     tabIndex={0}
-                    aria-label={`${trigram.romanization} (${trigram.hangul}) — ${trigram.element}, ${trigram.poomsaeName}`}
+                    aria-label={`${trigram.romanization} (${trigram.hangul}) — ${trigram.element}`}
                     aria-pressed={isSelected}
                     className="cursor-pointer focus:outline-none"
                   >
-                    {/* Outer halo when selected */}
                     {isSelected && (
                       <circle
                         cx="0"
@@ -321,51 +340,53 @@ export const PalgwaeWheel: React.FC<PalgwaeWheelProps> = ({
                 {activeTrigram.symbol}
               </div>
               <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-score text-xs font-bold uppercase tracking-widest text-gold">
-                    Trigram #{activeTrigram.number} · {activeTrigram.element}
-                  </span>
-                </div>
-                <div className="mt-0.5 flex items-baseline gap-2.5">
-                  <h3 className="font-korean text-3xl font-bold text-hanji">
-                    {activeTrigram.hangul}
+                <span className="font-score text-xs font-bold uppercase tracking-widest text-gold">
+                  {pick({
+                    zh: `第 ${activeTrigram.number} 卦 · ${activeElement}`,
+                    en: `Trigram #${activeTrigram.number} · ${activeElement}`,
+                    ko: `제${activeTrigram.number}괘 · ${activeElement}`,
+                  })}
+                </span>
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <h3 className="font-display-regal text-2xl font-bold text-hanji">
+                    {pick({
+                      zh: activeTrigram.chinese ?? `${activeTrigram.hanja}卦`,
+                      en: activeTrigram.romanization,
+                      ko: `${activeTrigram.hangul} (${activeTrigram.hanja})`,
+                    })}
                   </h3>
-                  <span className="font-display-regal text-xl font-semibold text-gold-bright">
-                    {activeTrigram.romanization}
-                  </span>
-                  <span className="text-lg text-hanji-muted">
+                  <KoreanTerm
+                    hangul={`${activeTrigram.hangul}, 태극 ${activeTrigram.number}장`}
+                    label={activeTrigram.hangul}
+                    romanization={activeTrigram.romanization}
+                    size="sm"
+                  />
+                  <span className="text-base text-hanji-muted">
                     ({activeTrigram.hanja})
                   </span>
                 </div>
-                <p className="text-sm font-medium text-hanji-muted">
-                  Symbolism: <span className="text-hanji">{activeTrigram.meaning}</span>
+                <p className="mt-0.5 text-sm font-medium text-hanji-muted">
+                  {pick({ zh: '象征寓意：', en: 'Symbolism: ', ko: '상징 의미: ' })}
+                  <span className="text-hanji">{activeMeaning}</span>
                 </p>
               </div>
             </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.unlockAudio();
-                soundEngine.speakKorean(
-                  `${activeTrigram.hangul}, 태극 ${activeTrigram.number}장`
-                );
-              }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-hanji transition hover:border-gold/40 hover:text-gold-bright"
-            >
-              <Volume2 className="h-4 w-4 text-chung-bright" />
-              Pronounce
-            </button>
           </div>
 
           {/* Philosophy Narrative */}
           <div className="mt-6 rounded-xl border border-white/10 bg-dojang-deep/80 p-5">
             <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-gold">
               <BookOpen className="h-4 w-4" />
-              <span>Kukkiwon Philosophical Principle</span>
+              <span>
+                {pick({
+                  zh: '国技院品势哲学内涵',
+                  en: 'Kukkiwon Philosophical Principle',
+                  ko: '국기원 품새 철학 원리',
+                })}
+              </span>
             </div>
             <p className="text-sm leading-relaxed text-hanji/90">
-              {activeTrigram.philosophy}
+              {activePhilosophy}
             </p>
           </div>
 
@@ -374,15 +395,30 @@ export const PalgwaeWheel: React.FC<PalgwaeWheelProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-gold">
-                  Linked Official Curriculum Form
+                  {pick({
+                    zh: '对应国技院官方品势',
+                    en: 'Linked Official Curriculum Form',
+                    ko: '연계 국기원 공인 품새',
+                  })}
                 </p>
-                <h4 className="mt-0.5 font-display-regal text-lg font-bold text-hanji">
-                  {activeTrigram.poomsaeName}
-                </h4>
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <h4 className="font-display-regal text-lg font-bold text-hanji">
+                    {activePoomsaeName}
+                  </h4>
+                  <KoreanTerm
+                    hangul={`태극 ${activeTrigram.number}장`}
+                    size="xs"
+                    variant="badge"
+                  />
+                </div>
                 {activeRecord ? (
                   <div className="mt-1.5 flex items-center gap-3 text-xs">
                     <span className="font-score font-bold text-jade">
-                      Best WT Score: {activeRecord.bestScore.toFixed(2)} / 10.00
+                      {pick({
+                        zh: `最高 WT 评分：${activeRecord.bestScore.toFixed(2)} / 10.00`,
+                        en: `Best WT Score: ${activeRecord.bestScore.toFixed(2)} / 10.00`,
+                        ko: `최고 WT 점수: ${activeRecord.bestScore.toFixed(2)} / 10.00`,
+                      })}
                     </span>
                     <span className="inline-flex items-center gap-0.5 text-gold">
                       {Array.from({ length: 3 }).map((_, idx) => (
@@ -399,7 +435,11 @@ export const PalgwaeWheel: React.FC<PalgwaeWheelProps> = ({
                   </div>
                 ) : (
                   <p className="mt-1 text-xs text-hanji-muted">
-                    Not yet evaluated in Poomsae Arena — train to earn WT 10.00 score.
+                    {pick({
+                      zh: '尚未在 3D 品势场评分 — 立即演练获取 WT 10.00 评分',
+                      en: 'Not yet evaluated in 3D Poomsae Arena — train to earn WT 10.00 score.',
+                      ko: '아직 3D 품새 아레나 기록이 없습니다 — 수련하고 WT 점수를 획득하세요.',
+                    })}
                   </p>
                 )}
               </div>
@@ -413,29 +453,35 @@ export const PalgwaeWheel: React.FC<PalgwaeWheelProps> = ({
                 className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-gold to-[#E2A523] px-4 py-2.5 text-sm font-bold text-obsidian shadow-[0_10px_22px_-8px_rgba(240,185,58,0.65)] transition hover:brightness-110 active:scale-[0.98]"
               >
                 <Play className="h-4 w-4 fill-current" />
-                <span>Train in Poomsae Arena</span>
+                <span>
+                  {pick({
+                    zh: '前往 3D 品势场演练',
+                    en: 'Train in 3D Poomsae Arena',
+                    ko: '3D 품새 아레나 수련',
+                  })}
+                </span>
               </button>
             </div>
           </div>
 
           {/* Quick Trigram Selector Strip */}
           <div className="mt-5 grid grid-cols-4 gap-2 sm:grid-cols-8">
-            {trigrams.map((t) => {
-              const active = t.id === activeTrigram.id;
+            {trigrams.map((trigram) => {
+              const active = trigram.id === activeTrigram.id;
               return (
                 <button
-                  key={t.id}
+                  key={trigram.id}
                   type="button"
-                  onClick={() => handleSelectTrigram(t)}
+                  onClick={() => handleSelectTrigram(trigram)}
                   className={`flex flex-col items-center rounded-lg border py-2 text-center transition ${
                     active
                       ? 'border-gold bg-gold/15 text-gold-bright'
                       : 'border-white/10 bg-white/[0.02] text-hanji-muted hover:border-white/25 hover:text-hanji'
                   }`}
                 >
-                  <span className="text-base leading-none">{t.symbol}</span>
+                  <span className="text-base leading-none">{trigram.symbol}</span>
                   <span className="mt-1 font-korean text-[10px] font-semibold">
-                    {t.hangul}
+                    {trigram.hangul}
                   </span>
                 </button>
               );
@@ -448,71 +494,95 @@ export const PalgwaeWheel: React.FC<PalgwaeWheelProps> = ({
       <div className="hud-card rounded-2xl p-6 sm:p-8">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-gold">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-gold">
               <Sparkles className="h-4 w-4" />
-              <span>Taekwondo Jeongshin · 태권도 5대 정신</span>
+              <span>
+                {pick({
+                  zh: '跆拳道五大精神',
+                  en: 'Taekwondo Jeongshin',
+                  ko: '태권도 5대 정신',
+                })}
+              </span>
+              <KoreanTerm hangul="태권도 정신" romanization="Taekwondo Jeongshin" size="xs" />
             </div>
             <h3 className="mt-1 font-display-regal text-2xl font-bold text-hanji">
-              The Five Tenets of Taekwondo
+              {pick({
+                zh: '礼义 · 廉耻 · 忍耐 · 克己 · 百折不屈',
+                en: 'The Five Tenets of Taekwondo',
+                ko: '예의 · 염치 · 인내 · 극기 · 백절불굴',
+              })}
             </h3>
           </div>
           <p className="max-w-md text-xs text-hanji-muted">
-            Every practitioner recites and embodies these five ethical pillars inside the Dojang and throughout daily life.
+            {pick({
+              zh: '每位跆拳道修习者在道馆与日常生活中共同践行此五大武道精神，点击韩语即可聆听标准发音。',
+              en: 'Every practitioner embodies these five ethical pillars inside the Dojang and throughout daily life. Click any Korean term to hear pronunciation.',
+              ko: '모든 태권도 수련생이 도장과 일상에서 실천하는 5대 무도 정신입니다.',
+            })}
           </p>
         </div>
 
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
-          {tenets.map((tenet, index) => (
-            <div
-              key={tenet.id}
-              className="hud-card-hover group relative flex flex-col justify-between rounded-xl border border-white/10 bg-dojang-deep/85 p-5"
-            >
-              <div>
-                <div className="mb-3 flex items-center justify-between">
-                  <span className="font-score text-xs font-bold text-gold/80">
-                    0{index + 1}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      soundEngine.unlockAudio();
-                      soundEngine.speakKorean(tenet.hangul);
-                    }}
-                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-hanji-muted transition hover:border-chung/50 hover:text-chung-bright"
-                    aria-label={`Pronounce ${tenet.romanization}`}
-                  >
-                    <Volume2 className="h-3.5 w-3.5" />
-                  </button>
+          {tenets.map((tenet, index) => {
+            const title = pick({
+              zh: tenet.chinese ?? tenet.hanja,
+              en: tenet.english,
+              ko: tenet.hangul,
+            });
+            const meaning = pick({
+              zh: tenet.meaningZh,
+              en: tenet.meaning,
+              ko: tenet.meaningKo,
+            });
+            const app = pick({
+              zh: tenet.dojangApplicationZh,
+              en: tenet.dojangApplication,
+              ko: tenet.dojangApplicationKo,
+            });
+
+            return (
+              <div
+                key={tenet.id}
+                className="hud-card-hover group relative flex flex-col justify-between rounded-xl border border-white/10 bg-dojang-deep/85 p-5"
+              >
+                <div>
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <span className="font-score text-xs font-bold text-gold/80">
+                      0{index + 1}
+                    </span>
+                    <KoreanTerm
+                      hangul={tenet.hangul}
+                      romanization={tenet.romanization}
+                      size="xs"
+                    />
+                  </div>
+
+                  <div className="flex items-baseline gap-2">
+                    <h4 className="font-display-regal text-xl font-bold text-hanji">
+                      {title}
+                    </h4>
+                    <span className="text-xs text-hanji-muted">
+                      ({tenet.hanja})
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-xs font-semibold text-gold">
+                    {tenet.english}
+                  </p>
+
+                  <p className="mt-3 text-xs leading-relaxed text-hanji-muted">
+                    {meaning}
+                  </p>
                 </div>
 
-                <div className="flex items-baseline gap-2">
-                  <h4 className="font-korean text-2xl font-bold text-hanji">
-                    {tenet.hangul}
-                  </h4>
-                  <span className="text-xs text-hanji-muted">
-                    {tenet.hanja}
-                  </span>
+                <div className="mt-4 border-t border-white/10 pt-3">
+                  <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-chung-bright/90">
+                    <Compass className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>{app}</span>
+                  </p>
                 </div>
-                <p className="mt-0.5 font-display-regal text-sm font-semibold text-gold">
-                  {tenet.romanization}
-                </p>
-                <p className="mt-0.5 text-sm font-bold text-hanji">
-                  {tenet.english}
-                </p>
-
-                <p className="mt-3 text-xs leading-relaxed text-hanji-muted">
-                  {tenet.meaning}
-                </p>
               </div>
-
-              <div className="mt-4 border-t border-white/10 pt-3">
-                <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-chung-bright/90">
-                  <Compass className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  <span>{tenet.dojangApplication}</span>
-                </p>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>

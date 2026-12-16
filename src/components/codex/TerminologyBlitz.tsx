@@ -7,7 +7,6 @@ import {
   Sparkles,
   Timer,
   Trophy,
-  Volume2,
   XCircle,
   Zap,
 } from 'lucide-react';
@@ -15,7 +14,9 @@ import type {
   RefereeCommand,
   TechniqueCodexEntry,
 } from '../../types/taekwondo';
+import { useI18n } from '../../i18n';
 import { soundEngine } from '../../audio/soundEngine';
+import { KoreanTerm } from '../common/KoreanTerm';
 
 export type BlitzMode = 'hangul-en' | 'audio-tech' | 'referee-cmd';
 
@@ -60,6 +61,7 @@ export const TerminologyBlitz: React.FC<TerminologyBlitzProps> = ({
   bestScore,
   onComplete,
 }) => {
+  const { locale, pick } = useI18n();
   const [mode, setMode] = useState<BlitzMode>('hangul-en');
   const [phase, setPhase] = useState<'ready' | 'playing' | 'finished'>('ready');
   const [timeLeft, setTimeLeft] = useState<number>(BLITZ_DURATION_SEC);
@@ -97,15 +99,29 @@ export const TerminologyBlitz: React.FC<TerminologyBlitzProps> = ({
         ).slice(0, 3);
         const options = shuffleArray([target, ...distractors]).map((c) => ({
           id: c.id,
-          label: c.english,
-          sub: c.context,
+          label:
+            locale === 'zh'
+              ? c.chinese || c.english
+              : locale === 'ko'
+                ? c.contextKo || c.english
+                : c.english,
+          sub:
+            locale === 'zh'
+              ? c.contextZh || c.context
+              : locale === 'ko'
+                ? c.english
+                : c.context,
         }));
         return {
           id: `${target.id}-${Date.now()}`,
           promptPrimary: target.hangul,
           promptSecondary: target.romanization,
           speakText: target.hangul,
-          hint: 'WT Official Referee Call',
+          hint: pick({
+            zh: 'WT 官方裁判口令',
+            en: 'WT Official Referee Call',
+            ko: 'WT 공식 심판 구령',
+          }),
           options,
           correctId: target.id,
         };
@@ -117,7 +133,6 @@ export const TerminologyBlitz: React.FC<TerminologyBlitzProps> = ({
         pool[Math.floor(Math.random() * pool.length)] ?? techniques[0];
       lastQuestionIdRef.current = target.id;
 
-      // Prefer distractors in same category first for genuine educational challenge
       const sameCat = shuffleArray(
         techniques.filter(
           (t) => t.id !== target.id && t.category === target.category
@@ -130,27 +145,36 @@ export const TerminologyBlitz: React.FC<TerminologyBlitzProps> = ({
       );
       const distractors = [...sameCat, ...otherCat].slice(0, 3);
 
+      const getOptionLabel = (t: TechniqueCodexEntry) => {
+        if (locale === 'zh') return t.chinese || t.english;
+        return t.english;
+      };
+
       if (selectedMode === 'audio-tech') {
         const options = shuffleArray([target, ...distractors]).map((t) => ({
           id: t.id,
-          label: t.english,
+          label: getOptionLabel(t),
           sub: t.hangul,
         }));
         return {
           id: `${target.id}-${Date.now()}`,
           promptPrimary: target.romanization,
-          promptSecondary: 'Listen & match the Kukkiwon technique',
+          promptSecondary: pick({
+            zh: '聆听韩语发音并选择对应国技院技术',
+            en: 'Listen & match the Kukkiwon technique',
+            ko: '한국어 발음과 로마자를 듣고 일치하는 기술을 선택하세요',
+          }),
           speakText: target.hangul,
-          hint: `Category: ${target.category.toUpperCase()} · Zone: ${target.targetZone.toUpperCase()}`,
+          hint: `${target.category.toUpperCase()} · ${target.targetZone.toUpperCase()}`,
           options,
           correctId: target.id,
         };
       }
 
-      // Default: Hangul -> English
+      // Default: Hangul -> Meaning
       const options = shuffleArray([target, ...distractors]).map((t) => ({
         id: t.id,
-        label: t.english,
+        label: getOptionLabel(t),
         sub: t.romanization,
       }));
       return {
@@ -158,12 +182,12 @@ export const TerminologyBlitz: React.FC<TerminologyBlitzProps> = ({
         promptPrimary: target.hangul,
         promptSecondary: undefined,
         speakText: target.hangul,
-        hint: `Category: ${target.category.toUpperCase()}`,
+        hint: `${target.category.toUpperCase()}`,
         options,
         correctId: target.id,
       };
     },
-    [techniques, refereeCommands]
+    [techniques, refereeCommands, locale, pick]
   );
 
   const loadNextQuestion = useCallback(
@@ -199,7 +223,6 @@ export const TerminologyBlitz: React.FC<TerminologyBlitzProps> = ({
     loadNextQuestion(selectedMode);
   };
 
-  // Countdown timer
   useEffect(() => {
     if (phase !== 'playing') return;
     const interval = window.setInterval(() => {
@@ -217,7 +240,6 @@ export const TerminologyBlitz: React.FC<TerminologyBlitzProps> = ({
     return () => window.clearInterval(interval);
   }, [phase]);
 
-  // End round trigger when timer hits 0
   useEffect(() => {
     if (phase === 'playing' && timeLeft === 0 && !completedRef.current) {
       completedRef.current = true;
@@ -233,7 +255,6 @@ export const TerminologyBlitz: React.FC<TerminologyBlitzProps> = ({
     }
   }, [phase, timeLeft, score, correctCount, onComplete]);
 
-  // Cleanup pending timer on unmount
   useEffect(() => {
     return () => {
       if (nextTimerRef.current) window.clearTimeout(nextTimerRef.current);
@@ -274,7 +295,6 @@ export const TerminologyBlitz: React.FC<TerminologyBlitzProps> = ({
     [phase, currentQuestion, feedback, combo, loadNextQuestion, mode]
   );
 
-  // Keyboard shortcuts 1-4 while playing
   useEffect(() => {
     if (phase !== 'playing' || !currentQuestion) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -306,23 +326,47 @@ export const TerminologyBlitz: React.FC<TerminologyBlitzProps> = ({
   }[] = [
     {
       id: 'hangul-en',
-      title: 'Hangul → English',
+      title: pick({
+        zh: '韩文术语 → 中文释义',
+        en: 'Hangul → English',
+        ko: '한글 기술명 → 영문/정의',
+      }),
       ko: '한글 독해',
-      desc: 'Read authentic Korean Hangul technique names and identify the Kukkiwon movement rapidly.',
+      desc: pick({
+        zh: '快速辨识正统国技院韩文术语名称并锁定对应的步型、格挡、拳法与腿法。',
+        en: 'Read authentic Korean Hangul technique names and identify the Kukkiwon movement rapidly.',
+        ko: '정통 국기원 한글 기술명을 읽고 해당하는 영문 명칭을 빠르게 맞혀보세요.',
+      }),
       accent: '#1E6BFF',
     },
     {
       id: 'audio-tech',
-      title: 'Audio & Romanization → Technique',
+      title: pick({
+        zh: '韩语听音 & 罗马音 → 技术',
+        en: 'Audio & Romanization → Technique',
+        ko: '발음 청취 & 로마자 → 기술',
+      }),
       ko: '청취 실전',
-      desc: 'Hear live Korean speech synthesis + Romanization cues and lock in the matching technique.',
+      desc: pick({
+        zh: '实时朗读韩语标准语音并搭配罗马音提示，强化道馆听口令瞬间反应力。',
+        en: 'Hear live Korean speech synthesis + Romanization cues and lock in the matching technique.',
+        ko: '실시간 한국어 음성 안내와 로마자를 듣고 알맞은 태권도 기술을 선택하세요.',
+      }),
       accent: '#F0B93A',
     },
     {
       id: 'referee-cmd',
-      title: 'WT Referee Command → Meaning',
+      title: pick({
+        zh: 'WT 裁判口令 → 赛场含义',
+        en: 'WT Referee Command → Meaning',
+        ko: 'WT 심판 구령 → 경기 의미',
+      }),
       ko: '심판 구령',
-      desc: 'Master official competition floor commands from Charyeot and Si-jak to Kal-yeo and Seung.',
+      desc: pick({
+        zh: '精通立正(차렷)、开始(시작)、分开(갈려)、继续(계속)与胜负宣判全部裁判口令。',
+        en: 'Master official competition floor commands from Charyeot and Si-jak to Kal-yeo and Seung.',
+        ko: '차렷·시작·갈려·계속·승부 선언까지 공식 경기장 심판 구령을 완벽히 익히세요.',
+      }),
       accent: '#E63946',
     },
   ];
@@ -336,21 +380,35 @@ export const TerminologyBlitz: React.FC<TerminologyBlitzProps> = ({
         <div className="space-y-6">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-gold">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-gold">
                 <Zap className="h-4 w-4" />
-                <span>60-Second Rapid Korean Drill · 용어 블리츠</span>
+                <span>
+                  {pick({
+                    zh: '60 秒极速韩语术语训练',
+                    en: '60-Second Rapid Korean Drill',
+                    ko: '60초 스피드 태권도 용어 드릴',
+                  })}
+                </span>
+                <KoreanTerm hangul="용어 블리츠" romanization="Yongo Blitz" size="xs" />
               </div>
               <h3 className="mt-1 font-display-regal text-2xl font-bold text-hanji sm:text-3xl">
-                Terminology Blitz Arena
+                {pick({
+                  zh: '韩语术语闪电战竞技场',
+                  en: 'Terminology Blitz Arena',
+                  ko: '태권도 용어 블리츠 아레나',
+                })}
               </h3>
               <p className="mt-1 max-w-2xl text-sm text-hanji-muted">
-                Chain consecutive correct answers to trigger up to a{' '}
-                <strong className="text-gold-bright">3.0× Kihap Streak Multiplier</strong>, earn Dojang XP, and lock authentic Korean terminology into muscle memory.
+                {pick({
+                  zh: '连续答对激活最高 3.0× 气合连击倍率，赢取道馆经验值并将正统韩语术语刻入肌肉记忆。',
+                  en: 'Chain consecutive correct answers to trigger up to a 3.0× Kihap Streak Multiplier, earn Dojang XP, and lock authentic Korean terminology into muscle memory.',
+                  ko: '연속 정답으로 최대 3.0× 기합 콤보 배율을 발동하고 도장 XP를 획득하세요.',
+                })}
               </p>
             </div>
             <div className="rounded-xl border border-gold/30 bg-gold/10 px-4 py-2.5 text-right">
               <p className="text-[11px] uppercase tracking-wider text-gold">
-                Personal Best
+                {pick({ zh: '个人最高分', en: 'Personal Best', ko: '개인 최고점' })}
               </p>
               <p className="font-score text-2xl font-black text-gold-bright">
                 {bestScore.toLocaleString()}
@@ -362,29 +420,29 @@ export const TerminologyBlitz: React.FC<TerminologyBlitzProps> = ({
             {modeCards.map((card) => {
               const selected = mode === card.id;
               return (
-                <button
+                <div
                   key={card.id}
-                  type="button"
                   onClick={() => {
                     soundEngine.playUiClick();
                     setMode(card.id);
                   }}
-                  className={`rounded-xl border p-5 text-left transition ${
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      soundEngine.playUiClick();
+                      setMode(card.id);
+                    }
+                  }}
+                  role="button"
+                  tabIndex={0}
+                  className={`cursor-pointer rounded-xl border p-5 text-left transition ${
                     selected
                       ? 'border-gold bg-gold/10 shadow-[0_0_24px_-8px_rgba(240,185,58,0.45)]'
                       : 'border-white/10 bg-dojang-deep/80 hover:border-white/25'
                   }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <span
-                      className="rounded-full px-2.5 py-0.5 font-korean text-xs font-bold"
-                      style={{
-                        backgroundColor: `${card.accent}22`,
-                        color: card.accent,
-                      }}
-                    >
-                      {card.ko}
-                    </span>
+                  <div className="flex items-center justify-between gap-2">
+                    <KoreanTerm hangul={card.ko} size="xs" variant="badge" />
                     {selected && (
                       <CheckCircle2 className="h-4 w-4 text-gold-bright" />
                     )}
@@ -395,7 +453,7 @@ export const TerminologyBlitz: React.FC<TerminologyBlitzProps> = ({
                   <p className="mt-1.5 text-xs leading-relaxed text-hanji-muted">
                     {card.desc}
                   </p>
-                </button>
+                </div>
               );
             })}
           </div>
@@ -404,15 +462,15 @@ export const TerminologyBlitz: React.FC<TerminologyBlitzProps> = ({
             <div className="flex flex-wrap items-center gap-4 text-xs text-hanji-muted">
               <span className="inline-flex items-center gap-1.5">
                 <Timer className="h-4 w-4 text-chung-bright" />
-                60 Seconds
+                {pick({ zh: '限时 60 秒', en: '60 Seconds', ko: '60초 제한' })}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Flame className="h-4 w-4 text-gold" />
-                Up to 3× Combo Multiplier
+                {pick({ zh: '最高 3× 连击倍率', en: 'Up to 3× Combo Multiplier', ko: '최대 3× 콤보 배율' })}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Sparkles className="h-4 w-4 text-jade" />
-                Keys 1–4 Supported
+                {pick({ zh: '支持键盘 1–4 快捷作答', en: 'Keys 1–4 Supported', ko: '숫자키 1~4 단축키 지원' })}
               </span>
             </div>
             <button
@@ -421,7 +479,11 @@ export const TerminologyBlitz: React.FC<TerminologyBlitzProps> = ({
               className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-gold via-[#F5C754] to-[#E2A523] px-6 py-3 text-sm font-black uppercase tracking-wider text-obsidian shadow-[0_12px_28px_-8px_rgba(240,185,58,0.7)] transition hover:brightness-110 active:scale-[0.98]"
             >
               <Play className="h-4 w-4 fill-current" />
-              Si-jak! Start 60s Blitz
+              {pick({
+                zh: '시작! 开始 60 秒闪电战',
+                en: 'Si-jak! Start 60s Blitz',
+                ko: '시작! 60초 블리츠 개시',
+              })}
             </button>
           </div>
         </div>
@@ -434,7 +496,7 @@ export const TerminologyBlitz: React.FC<TerminologyBlitzProps> = ({
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-xl border border-white/10 bg-dojang-deep/90 p-3.5">
               <p className="text-[11px] uppercase tracking-wider text-hanji-muted">
-                Clock
+                {pick({ zh: '倒计时', en: 'Clock', ko: '남은 시간' })}
               </p>
               <p
                 className={`mt-0.5 font-score text-2xl font-black ${
@@ -446,7 +508,7 @@ export const TerminologyBlitz: React.FC<TerminologyBlitzProps> = ({
             </div>
             <div className="rounded-xl border border-gold/25 bg-gold/[0.06] p-3.5">
               <p className="text-[11px] uppercase tracking-wider text-gold">
-                Score
+                {pick({ zh: '当前得分', en: 'Score', ko: '점수' })}
               </p>
               <p className="mt-0.5 font-score text-2xl font-black text-gold-bright">
                 {score.toLocaleString()}
@@ -454,20 +516,20 @@ export const TerminologyBlitz: React.FC<TerminologyBlitzProps> = ({
             </div>
             <div className="rounded-xl border border-white/10 bg-dojang-deep/90 p-3.5">
               <p className="text-[11px] uppercase tracking-wider text-hanji-muted">
-                Combo Streak
+                {pick({ zh: '连击数', en: 'Combo Streak', ko: '연속 콤보' })}
               </p>
               <div className="mt-0.5 flex items-baseline gap-2">
                 <span className="font-score text-2xl font-black text-chung-bright">
                   {combo}×
                 </span>
                 <span className="rounded bg-gold/20 px-1.5 py-0.5 font-score text-xs font-bold text-gold-bright">
-                  {multiplier.toFixed(1)}× PTS
+                  {multiplier.toFixed(1)}×
                 </span>
               </div>
             </div>
             <div className="rounded-xl border border-white/10 bg-dojang-deep/90 p-3.5">
               <p className="text-[11px] uppercase tracking-wider text-hanji-muted">
-                Accuracy
+                {pick({ zh: '正确率', en: 'Accuracy', ko: '정확도' })}
               </p>
               <p className="mt-0.5 font-score text-2xl font-black text-jade">
                 {accuracyPct}%
@@ -475,7 +537,6 @@ export const TerminologyBlitz: React.FC<TerminologyBlitzProps> = ({
             </div>
           </div>
 
-          {/* Smooth Timer Bar */}
           <div className="h-2 overflow-hidden rounded-full bg-white/10">
             <div
               className={`h-full transition-all duration-1000 ease-linear ${
@@ -500,22 +561,23 @@ export const TerminologyBlitz: React.FC<TerminologyBlitzProps> = ({
             </h4>
 
             {currentQuestion.promptSecondary && (
-              <p className="mt-2 font-display-regal text-lg font-semibold text-gold">
+              <p className="mt-2 font-display-regal text-base font-semibold text-gold sm:text-lg">
                 {currentQuestion.promptSecondary}
               </p>
             )}
 
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.unlockAudio();
-                soundEngine.speakKorean(currentQuestion.speakText);
-              }}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-chung/40 bg-chung/15 px-3 py-1.5 text-xs font-semibold text-chung-bright transition hover:bg-chung/25"
-            >
-              <Volume2 className="h-3.5 w-3.5" />
-              Hear Korean Pronunciation
-            </button>
+            <div className="mt-4">
+              <KoreanTerm
+                hangul={currentQuestion.speakText}
+                label={pick({
+                  zh: `重播韩语发音 (${currentQuestion.speakText})`,
+                  en: `Hear Korean (${currentQuestion.speakText})`,
+                  ko: `발음 다시 듣기 (${currentQuestion.speakText})`,
+                })}
+                size="md"
+                variant="pill"
+              />
+            </div>
 
             {feedback && (
               <div
@@ -533,14 +595,18 @@ export const TerminologyBlitz: React.FC<TerminologyBlitzProps> = ({
                 ) : (
                   <>
                     <XCircle className="h-4 w-4" />
-                    Combo Broken — Watch Correct Highlight!
+                    {pick({
+                      zh: '连击中断 — 请留意绿色正确答案！',
+                      en: 'Combo Broken — Watch Correct Highlight!',
+                      ko: '콤보 종료 — 초록색 정답을 확인하세요!',
+                    })}
                   </>
                 )}
               </div>
             )}
           </div>
 
-          {/* 4 Multiple Choice Answer Pads */}
+          {/* 4 Answer Pads */}
           <div className="grid gap-3 sm:grid-cols-2">
             {currentQuestion.options.map((opt, idx) => {
               const isCorrectOption = opt.id === currentQuestion.correctId;
@@ -594,7 +660,11 @@ export const TerminologyBlitz: React.FC<TerminologyBlitzProps> = ({
               }}
               className="text-xs font-semibold text-hanji-muted underline-offset-4 hover:text-hanji hover:underline"
             >
-              Abort Drill &amp; Change Mode
+              {pick({
+                zh: '中止本局并切换模式',
+                en: 'Abort Drill & Change Mode',
+                ko: '드릴 중단 및 모드 변경',
+              })}
             </button>
           </div>
         </div>
@@ -608,38 +678,53 @@ export const TerminologyBlitz: React.FC<TerminologyBlitzProps> = ({
           </div>
 
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-gold">
-              Geuman! · Blitz Complete
-            </p>
+            <div className="flex items-center justify-center gap-2">
+              <KoreanTerm hangul="그만" romanization="Geuman!" size="xs" />
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-gold">
+                {pick({ zh: '闪电战结束', en: 'Blitz Complete', ko: '블리츠 종료' })}
+              </p>
+            </div>
             <h3 className="mt-1 font-display-regal text-3xl font-bold text-hanji">
-              {score.toLocaleString()} Points
+              {score.toLocaleString()} {pick({ zh: '分', en: 'Points', ko: '점' })}
             </h3>
             <p className="mt-1 text-sm text-jade">
-              +{lastXpAwarded} Dojang XP recorded to your Kukkiwon profile!
+              {pick({
+                zh: `已将 +${lastXpAwarded} 道馆经验值记录至您的修习档案！`,
+                en: `+${lastXpAwarded} Dojang XP recorded to your Kukkiwon profile!`,
+                ko: `+${lastXpAwarded} 도장 XP가 국기원 프로필에 저장되었습니다!`,
+              })}
             </p>
           </div>
 
           <div className="mx-auto grid max-w-2xl grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-xl border border-white/10 bg-dojang-deep/85 p-4">
-              <p className="text-[11px] uppercase text-hanji-muted">Correct</p>
+              <p className="text-[11px] uppercase text-hanji-muted">
+                {pick({ zh: '答对题数', en: 'Correct', ko: '정답 수' })}
+              </p>
               <p className="mt-1 font-score text-xl font-black text-jade">
                 {correctCount}/{answeredCount}
               </p>
             </div>
             <div className="rounded-xl border border-white/10 bg-dojang-deep/85 p-4">
-              <p className="text-[11px] uppercase text-hanji-muted">Accuracy</p>
+              <p className="text-[11px] uppercase text-hanji-muted">
+                {pick({ zh: '正确率', en: 'Accuracy', ko: '정확도' })}
+              </p>
               <p className="mt-1 font-score text-xl font-black text-hanji">
                 {accuracyPct}%
               </p>
             </div>
             <div className="rounded-xl border border-white/10 bg-dojang-deep/85 p-4">
-              <p className="text-[11px] uppercase text-hanji-muted">Max Combo</p>
+              <p className="text-[11px] uppercase text-hanji-muted">
+                {pick({ zh: '最高连击', en: 'Max Combo', ko: '최대 콤보' })}
+              </p>
               <p className="mt-1 font-score text-xl font-black text-gold-bright">
                 {maxCombo}×
               </p>
             </div>
             <div className="rounded-xl border border-white/10 bg-dojang-deep/85 p-4">
-              <p className="text-[11px] uppercase text-hanji-muted">Best Ever</p>
+              <p className="text-[11px] uppercase text-hanji-muted">
+                {pick({ zh: '历史最高', en: 'Best Ever', ko: '역대 최고' })}
+              </p>
               <p className="mt-1 font-score text-xl font-black text-chung-bright">
                 {Math.max(bestScore, score).toLocaleString()}
               </p>
@@ -653,7 +738,7 @@ export const TerminologyBlitz: React.FC<TerminologyBlitzProps> = ({
               className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-gold to-[#E2A523] px-6 py-3 text-sm font-black text-obsidian shadow-[0_10px_24px_-8px_rgba(240,185,58,0.65)] transition hover:brightness-110"
             >
               <RotateCcw className="h-4 w-4" />
-              Play Again
+              {pick({ zh: '再来一局', en: 'Play Again', ko: '다시 도전' })}
             </button>
             <button
               type="button"
@@ -664,7 +749,7 @@ export const TerminologyBlitz: React.FC<TerminologyBlitzProps> = ({
               className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-5 py-3 text-sm font-semibold text-hanji transition hover:border-gold/40"
             >
               <Trophy className="h-4 w-4 text-gold" />
-              Switch Mode
+              {pick({ zh: '切换训练模式', en: 'Switch Mode', ko: '모드 전환' })}
             </button>
           </div>
         </div>

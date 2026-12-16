@@ -1,5 +1,6 @@
 import React, { useId } from 'react';
 import type { TechniqueCategory, TargetZone } from '../../types/taekwondo';
+import { useI18n } from '../../i18n';
 
 export interface TechniqueDiagramProps {
   id: string;
@@ -13,12 +14,12 @@ export interface TechniqueDiagramProps {
 
 const ZONE_META: Record<
   TargetZone,
-  { label: string; ko: string; y: number; color: string }
+  { label: string; zh: string; ko: string; y: number; color: string }
 > = {
-  high: { label: 'OLGUL · HIGH', ko: '얼굴', y: 38, color: '#E63946' },
-  middle: { label: 'MOMTONG · MID', ko: '몸통', y: 82, color: '#1E6BFF' },
-  low: { label: 'ARAE · LOW', ko: '아래', y: 126, color: '#F0B93A' },
-  neutral: { label: 'BASE · STANCE', ko: '서기', y: 130, color: '#22C58B' },
+  high: { label: 'OLGUL · HIGH', zh: '上段 · 얼굴', ko: '상단 · 얼굴', y: 38, color: '#E63946' },
+  middle: { label: 'MOMTONG · MID', zh: '中段 · 몸통', ko: '중단 · 몸통', y: 82, color: '#1E6BFF' },
+  low: { label: 'ARAE · LOW', zh: '下段 · 아래', ko: '하단 · 아래', y: 126, color: '#F0B93A' },
+  neutral: { label: 'BASE · STANCE', zh: '步型 · 서기', ko: '기본 · 서기', y: 130, color: '#22C58B' },
 };
 
 function getStanceSpec(id: string) {
@@ -882,9 +883,11 @@ export const TechniqueDiagram: React.FC<TechniqueDiagramProps> = ({
   size = 'card',
   className = '',
 }) => {
+  const { pick } = useI18n();
   const uid = useId().replace(/:/g, '');
   const isDossier = size === 'dossier';
   const zone = ZONE_META[targetZone] ?? ZONE_META.middle;
+  const zoneText = pick({ zh: zone.zh, en: zone.label, ko: zone.ko });
   const gridId = `bp-grid-${uid}`;
 
   return (
@@ -1012,9 +1015,9 @@ export const TechniqueDiagram: React.FC<TechniqueDiagramProps> = ({
             y="9.6"
             fill="#F5F2EB"
             fontSize="6.2"
-            fontFamily="JetBrains Mono, monospace"
+            fontFamily="JetBrains Mono, Noto Sans SC, Noto Sans KR, monospace"
           >
-            {zone.label}
+            {zoneText}
           </text>
         </g>
       </svg>

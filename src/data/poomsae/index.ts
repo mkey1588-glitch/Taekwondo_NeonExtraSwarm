@@ -1,14 +1,15 @@
 import type { CanonicalStanceId, PoomsaeForm } from '../../types/taekwondo';
 import { TAEGEUK_1_TO_4 } from './taegeuk1to4';
 import { TAEGEUK_5_TO_8 } from './taegeuk5to8';
-import { DAN_FORMS } from './danForms';
+import { DAN_FORMS as RAW_DAN_FORMS } from './danForms';
+import { localizePoomsaeForm } from './poomsaeI18n';
 
 export const TAEGEUK_FORMS: PoomsaeForm[] = [
   ...TAEGEUK_1_TO_4,
   ...TAEGEUK_5_TO_8,
-];
+].map(localizePoomsaeForm);
 
-export { DAN_FORMS };
+export const DAN_FORMS: PoomsaeForm[] = RAW_DAN_FORMS.map(localizePoomsaeForm);
 
 export const POOMSAE_LIST: PoomsaeForm[] = [...TAEGEUK_FORMS, ...DAN_FORMS];
 

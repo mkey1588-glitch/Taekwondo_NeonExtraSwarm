@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Dumbbell,
   FastForward,
+  Film,
   Gavel,
   Pause,
   Play,
@@ -11,6 +12,12 @@ import {
   Volume2,
 } from 'lucide-react';
 import type {
+  BeltDrillDefinition,
+  BlockZone,
+  CombatAttackId,
+  CombatMoveId,
+  FeintId,
+  FootworkId,
   IVRAppealRequest,
   IVRAppealResult,
   PageProps,
@@ -21,18 +28,23 @@ import {
   REFEREE_COMMANDS,
   REFEREE_SCENARIOS,
 } from '../data/kyorugiRules';
+import { BELT_DRILLS, COMBO_CATALOG } from '../data/combatCurriculum';
 import { useDojangStore } from '../store/useDojangStore';
 import { soundEngine } from '../audio/soundEngine';
+import { useI18n } from '../i18n';
+import { KoreanTerm } from '../components/common/KoreanTerm';
 import type {
   AiArchetypeId,
-  CombatTechniqueId,
   PlayerInputState,
   ReviewableIncident,
-  TrainingPartnerMode,
 } from '../engine/combat/combatTypes';
 import { AI_ARCHETYPES, AI_ARCHETYPE_LIST } from '../engine/combat/aiBrains';
-import { HOTKEY_TO_TECHNIQUE } from '../engine/combat/techniques';
 import {
+  classifyDistanceZone,
+  HOTKEY_TO_ATTACK,
+} from '../engine/combat/techniques';
+import {
+  buildMatchReplayRecording,
   buildOnDemandIvrIncident,
   createSparringSimulation,
   getActiveRound,
@@ -41,66 +53,93 @@ import {
   WT_RULES_BRIDGE,
   type SparringSimulationState,
 } from '../engine/combat/sparringEngine';
-import { OctagonCanvas } from '../components/kyorugi/OctagonCanvas';
+import {
+  OctagonCanvas,
+  type LiveOctagonRenderState,
+} from '../components/kyorugi/OctagonCanvas';
 import { BroadcastHUD } from '../components/kyorugi/BroadcastHUD';
 import { ActionDeck } from '../components/kyorugi/ActionDeck';
 import { IVRReplayModal } from '../components/kyorugi/IVRReplayModal';
 import { PostMatchScorecard } from '../components/kyorugi/PostMatchScorecard';
 import { MatchSetupPanel } from '../components/kyorugi/MatchSetupPanel';
-import {
-  TRAINING_DRILLS,
-  TrainingDojoPanel,
-} from '../components/kyorugi/TrainingDojoPanel';
+import { BeltDrillsPanel } from '../components/kyorugi/BeltDrillsPanel';
+import { ReplayAnalysisPanel } from '../components/kyorugi/ReplayAnalysisPanel';
 import { RefereeLab } from '../components/kyorugi/RefereeLab';
 import { LiveEventTicker } from '../components/kyorugi/LiveEventTicker';
 
-type KyorugiTab = 'match' | 'training' | 'referee';
+type KyorugiTab = 'match' | 'drills' | 'replay' | 'referee';
 type MatchPhase = 'ready' | 'live' | 'setup';
 
 function normalizeInitialTab(tab?: string): KyorugiTab {
-  if (tab === 'training' || tab === 'dojo') return 'training';
+  if (tab === 'drills' || tab === 'training' || tab === 'dojo') return 'drills';
+  if (tab === 'replay' || tab === 'review') return 'replay';
   if (tab === 'referee' || tab === 'lab' || tab === 'rules') return 'referee';
   return 'match';
 }
 
+function getPartnerModeForDrill(drill: BeltDrillDefinition) {
+  if (drill.pillar === 'blocking') return 'drill-attacker' as const;
+  return 'passive' as const;
+}
+
 export function KyorugiArena(props: PageProps) {
+  const { locale, t, lt } = useI18n();
   const {
     state: dojangState,
     currentBeltVisual,
     recordKyorugiMatch,
-    addXP,
+    recordDrillResult,
+    saveMatchReplay,
   } = useDojangStore();
 
   const initialNormalizedTab = normalizeInitialTab(props.initialTab);
   const [activeTab, setActiveTab] = useState<KyorugiTab>(initialNormalizedTab);
 
-  // Match setup & phase state:
-  // Starts in 'ready' so the 8m×8m Olympic Octagon & Blue/Red fighters are immediately visible
-  // in bouncing Olympic stance; clicking SI-JAK! or pressing any combat control starts the bout!
+  // Match phase & configuration
   const [matchPhase, setMatchPhase] = useState<MatchPhase>('ready');
   const [selectedWeightClassId, setSelectedWeightClassId] = useState<string>('m-68');
   const [selectedAiId, setSelectedAiId] = useState<AiArchetypeId>('novice');
   const [roundDurationSec, setRoundDurationSec] = useState<45 | 60 | 120>(60);
   const [isPaused, setIsPaused] = useState(false);
 
-  // IVR modal & Post-match scorecard state
+  // IVR modal, Replay focus, & Post-match scorecard state
   const [activeIvrIncident, setActiveIvrIncident] =
     useState<ReviewableIncident | null>(null);
+  const [selectedReplayId, setSelectedReplayId] = useState<string | null>(null);
   const [matchRewardSummary, setMatchRewardSummary] = useState<{
     xpEarned: number;
     ratingDelta: number;
     spinningKicksLanded: number;
     totalPointsScored: number;
+    replayId: string;
   } | null>(null);
   const matchRecordedRef = useRef(false);
 
-  // Dojo Free Training state
-  const [trainingPartnerMode, setTrainingPartnerMode] =
-    useState<TrainingPartnerMode>('passive');
-  const [activeDrillId, setActiveDrillId] = useState<string>(TRAINING_DRILLS[0].id);
-  const [drillStepIndex, setDrillStepIndex] = useState<number>(0);
-  const [completedDrillIds, setCompletedDrillIds] = useState<string[]>([]);
-  const lastDrillTechEventIdRef = useRef<number>(0);
+  // White → Black Belt Drills Academy state
+  const initialDrill = useMemo(() => {
+    if (props.initialDrillId) {
+      const found = BELT_DRILLS.find((d) => d.id === props.initialDrillId);
+      if (found) return found;
+    }
+    if (props.initialBeltId) {
+      const byBelt = BELT_DRILLS.find((d) => d.beltLevel === props.initialBeltId);
+      if (byBelt) return byBelt;
+    }
+    return BELT_DRILLS[0];
+  }, [props.initialDrillId, props.initialBeltId]);
+
+  const [activeDrill, setActiveDrill] = useState<BeltDrillDefinition>(initialDrill);
+  const [drillStepIndex, setDrillStepIndex] = useState(0);
+  const [drillRepsCompleted, setDrillRepsCompleted] = useState(0);
+  const [drillMistakes, setDrillMistakes] = useState(0);
+  const [isDemoPlaying, setIsDemoPlaying] = useState(false);
+  const [drillFeedback, setDrillFeedback] = useState<{
+    tone: 'good' | 'warn' | 'complete';
+    text: string;
+  } | null>(null);
+
+  const lastSeenMoveIdRef = useRef(0);
+  const lastSeenBlockIdRef = useRef(0);
 
   const selectedWeightClass = useMemo(
     () =>
@@ -112,14 +151,24 @@ export function KyorugiArena(props: PageProps) {
 
   const selectedAiProfile = AI_ARCHETYPES[selectedAiId];
 
-  // Helper to build a fresh combat simulation
+  const chungBeltConfig = useMemo(
+    () => ({
+      primary: currentBeltVisual.primaryColor,
+      secondary: currentBeltVisual.secondaryColor,
+      stripe: currentBeltVisual.stripeColor,
+      danBars: currentBeltVisual.danBars,
+      collarStyle: currentBeltVisual.dobokCollar,
+    }),
+    [currentBeltVisual]
+  );
+
   const createSim = useCallback(
     (
       mode: 'match' | 'training',
       aiId: AiArchetypeId,
       wcId: string,
       duration: number,
-      partner: TrainingPartnerMode
+      drill?: BeltDrillDefinition
     ) => {
       const wc =
         OLYMPIC_WEIGHT_CLASSES.find((w) => w.id === wcId) ??
@@ -134,20 +183,23 @@ export function KyorugiArena(props: PageProps) {
           head: wc.pssHeadThreshold,
         },
         playerBeltColor: currentBeltVisual.primaryColor,
+        playerBeltStripeColor: currentBeltVisual.stripeColor,
+        playerDanBars: currentBeltVisual.danBars,
         rules: WT_RULES_BRIDGE,
-        trainingPartnerMode: partner,
+        trainingPartnerMode: drill ? getPartnerModeForDrill(drill) : 'passive',
+        drillIncomingSequence: drill?.incomingAttackSequence,
       });
     },
-    [currentBeltVisual.primaryColor]
+    [currentBeltVisual]
   );
 
   const simRef = useRef<SparringSimulationState>(
     createSim(
-      initialNormalizedTab === 'training' ? 'training' : 'match',
+      initialNormalizedTab === 'drills' ? 'training' : 'match',
       selectedAiId,
       selectedWeightClassId,
       roundDurationSec,
-      trainingPartnerMode
+      initialDrill
     )
   );
 
@@ -156,23 +208,27 @@ export function KyorugiArena(props: PageProps) {
     moveRight: false,
     moveUp: false,
     moveDown: false,
-    guard: false,
+    blockZone: null,
     dash: false,
-    queuedTechnique: null,
+    queuedAttack: null,
+    queuedFootwork: null,
+    queuedFeint: null,
   });
 
-  // Mutable canvas render snapshot ref (60fps zero-re-render path)
-  const canvasRenderRef = useRef({
+  // Double-tap detector for A+A (2× Back Slide) and D+D (2× Forward Slide)
+  const lastTapTimeRef = useRef<{ a: number; d: number }>({ a: 0, d: 0 });
+
+  const canvasRenderRef = useRef<LiveOctagonRenderState>({
     simTime: simRef.current.simTime,
     chung: simRef.current.chung,
     hong: simRef.current.hong,
     vfx: simRef.current.vfx,
     refereeCallout: simRef.current.refereeCallout,
+    lastImpact: simRef.current.lastImpact,
     screenShake: simRef.current.screenShake,
-    trainingMode: initialNormalizedTab === 'training',
+    trainingMode: initialNormalizedTab === 'drills',
   });
 
-  // Throttled React HUD tick (~20Hz)
   const [, setHudTick] = useState(0);
 
   const startFreshMatch = useCallback(
@@ -182,28 +238,41 @@ export function KyorugiArena(props: PageProps) {
       const targetWc = overrideWcId ?? selectedWeightClassId;
       const targetDur = overrideDur ?? roundDurationSec;
       if (overrideAiId) setSelectedAiId(overrideAiId);
-      simRef.current = createSim('match', targetAi, targetWc, targetDur, trainingPartnerMode);
+      simRef.current = createSim('match', targetAi, targetWc, targetDur);
       matchRecordedRef.current = false;
       setMatchRewardSummary(null);
       setActiveIvrIncident(null);
       setIsPaused(false);
+      setIsDemoPlaying(false);
       setMatchPhase('live');
       setHudTick((t) => t + 1);
     },
-    [
-      createSim,
-      selectedAiId,
-      selectedWeightClassId,
-      roundDurationSec,
-      trainingPartnerMode,
-    ]
+    [createSim, selectedAiId, selectedWeightClassId, roundDurationSec]
   );
 
-  const startTrainingSession = useCallback(
-    (partner: TrainingPartnerMode) => {
+  const startDrillSession = useCallback(
+    (drill: BeltDrillDefinition) => {
       soundEngine.unlockAudio();
-      simRef.current = createSim('training', 'counter', selectedWeightClassId, 120, partner);
-      lastDrillTechEventIdRef.current = 0;
+      setActiveDrill(drill);
+      setDrillStepIndex(0);
+      setDrillRepsCompleted(0);
+      setDrillMistakes(0);
+      setIsDemoPlaying(false);
+      setDrillFeedback(null);
+      simRef.current = createSim('training', 'counter', selectedWeightClassId, 120, drill);
+      // Position fighters cleanly for the drill's target distance
+      if (drill.pillar === 'blocking') {
+        simRef.current.chung.x = -0.8;
+        simRef.current.hong.x = 0.72;
+      } else if (drill.targetDistance === 'long') {
+        simRef.current.chung.x = -1.45;
+        simRef.current.hong.x = 1.0;
+      } else {
+        simRef.current.chung.x = -0.85;
+        simRef.current.hong.x = 0.85;
+      }
+      lastSeenMoveIdRef.current = 0;
+      lastSeenBlockIdRef.current = 0;
       setActiveIvrIncident(null);
       setIsPaused(false);
       setHudTick((t) => t + 1);
@@ -211,34 +280,33 @@ export function KyorugiArena(props: PageProps) {
     [createSim, selectedWeightClassId]
   );
 
-  // Keep `props.initialTab` synced if navigated programmatically
+  // Sync external navigation props
   useEffect(() => {
     if (!props.initialTab) return;
     const next = normalizeInitialTab(props.initialTab);
     setActiveTab(next);
-    if (next === 'training') {
-      startTrainingSession(trainingPartnerMode);
+    if (next === 'drills') {
+      startDrillSession(initialDrill);
     }
-  }, [props.initialTab, startTrainingSession, trainingPartnerMode]);
+  }, [props.initialTab, initialDrill, startDrillSession]);
 
-  // Switch cleanly between the 3 tabs
   const handleTabChange = (nextTab: KyorugiTab) => {
     soundEngine.unlockAudio();
     soundEngine.playUiClick();
     setActiveTab(nextTab);
     setActiveIvrIncident(null);
     setIsPaused(false);
+    setIsDemoPlaying(false);
 
-    if (nextTab === 'training') {
-      startTrainingSession(trainingPartnerMode);
+    if (nextTab === 'drills') {
+      startDrillSession(activeDrill);
     } else if (nextTab === 'match') {
       if (simRef.current.mode !== 'match') {
         simRef.current = createSim(
           'match',
           selectedAiId,
           selectedWeightClassId,
-          roundDurationSec,
-          trainingPartnerMode
+          roundDurationSec
         );
         matchRecordedRef.current = false;
         setMatchRewardSummary(null);
@@ -248,15 +316,6 @@ export function KyorugiArena(props: PageProps) {
     }
   };
 
-  const handlePartnerModeChange = (mode: TrainingPartnerMode) => {
-    soundEngine.playUiClick();
-    setTrainingPartnerMode(mode);
-    if (simRef.current.mode === 'training') {
-      simRef.current.trainingPartnerMode = mode;
-    }
-  };
-
-  // Seamless auto-engage if player presses any combat action while in 'ready' preview state
   const ensureBoutActiveIfReady = useCallback(() => {
     if (activeTab === 'match' && matchPhase === 'ready') {
       simRef.current.kalYeoFreezeTimer = 0;
@@ -266,35 +325,97 @@ export function KyorugiArena(props: PageProps) {
     }
   }, [activeTab, matchPhase]);
 
-  const triggerTechnique = useCallback(
-    (techId: CombatTechniqueId) => {
+  const triggerAttack = useCallback(
+    (id: CombatAttackId) => {
       soundEngine.unlockAudio();
       ensureBoutActiveIfReady();
-      inputRef.current.queuedTechnique = techId;
+      setIsDemoPlaying(false);
+      inputRef.current.queuedAttack = id;
     },
     [ensureBoutActiveIfReady]
   );
 
-  const triggerDashBreak = useCallback(() => {
-    soundEngine.unlockAudio();
-    ensureBoutActiveIfReady();
-    inputRef.current.dash = true;
-  }, [ensureBoutActiveIfReady]);
-
-  const handleHoldControl = useCallback(
-    (control: 'moveLeft' | 'moveRight' | 'guard', active: boolean) => {
+  const triggerFootwork = useCallback(
+    (id: FootworkId) => {
       soundEngine.unlockAudio();
-      if (active) ensureBoutActiveIfReady();
-      inputRef.current[control] = active;
+      ensureBoutActiveIfReady();
+      setIsDemoPlaying(false);
+      inputRef.current.queuedFootwork = id;
+    },
+    [ensureBoutActiveIfReady]
+  );
+
+  const triggerFeint = useCallback(
+    (id: FeintId) => {
+      soundEngine.unlockAudio();
+      ensureBoutActiveIfReady();
+      setIsDemoPlaying(false);
+      inputRef.current.queuedFeint = id;
+    },
+    [ensureBoutActiveIfReady]
+  );
+
+  const holdBlock = useCallback(
+    (zone: BlockZone | null) => {
+      soundEngine.unlockAudio();
+      if (zone) {
+        ensureBoutActiveIfReady();
+        setIsDemoPlaying(false);
+      }
+      inputRef.current.blockZone = zone;
     },
     [ensureBoutActiveIfReady]
   );
 
   const isArenaVisible =
     (activeTab === 'match' && (matchPhase === 'live' || matchPhase === 'ready')) ||
-    activeTab === 'training';
+    activeTab === 'drills';
 
-  // Keyboard Controls Listener
+  // 3D Action Demo sequencer for Belt Drills
+  const activeDrillSequence = useMemo<CombatMoveId[]>(() => {
+    const combo = activeDrill.comboId
+      ? COMBO_CATALOG.find((c) => c.id === activeDrill.comboId)
+      : null;
+    return combo ? combo.sequence : activeDrill.requiredMoves;
+  }, [activeDrill]);
+
+  useEffect(() => {
+    if (!isDemoPlaying || activeTab !== 'drills') return;
+    let step = 0;
+    const timer = window.setInterval(() => {
+      const move = activeDrillSequence[step % activeDrillSequence.length];
+      step += 1;
+      if (!move) return;
+      if (move.startsWith('block-')) {
+        const zone = move.replace('block-', '') as BlockZone;
+        inputRef.current.blockZone = zone;
+        window.setTimeout(() => {
+          inputRef.current.blockZone = null;
+        }, 420);
+      } else if (
+        move === 'bounce-feint' ||
+        move === 'knee-feint' ||
+        move === 'shoulder-feint'
+      ) {
+        inputRef.current.queuedFeint = move;
+      } else if (
+        move.includes('slide') ||
+        move.includes('step') ||
+        move === 'switch-hop' ||
+        move.startsWith('diag-')
+      ) {
+        inputRef.current.queuedFootwork = move as FootworkId;
+      } else {
+        inputRef.current.queuedAttack = move as CombatAttackId;
+      }
+    }, 680);
+    return () => {
+      window.clearInterval(timer);
+      inputRef.current.blockZone = null;
+    };
+  }, [isDemoPlaying, activeTab, activeDrillSequence]);
+
+  // Complete Keyboard Controller (aligned with combatCurriculum.ts hotkeys!)
   useEffect(() => {
     if (!isArenaVisible) return;
 
@@ -306,53 +427,130 @@ export function KyorugiArena(props: PageProps) {
         return;
       }
       const key = e.key.toLowerCase();
+      const now = performance.now();
 
-      if (key === 'a' || e.key === 'ArrowLeft') {
+      // 3-Zone Active Blocking (1/R = High, 2/F = Mid, 3/V = Low)
+      if (key === '1' || key === 'r') {
         e.preventDefault();
-        ensureBoutActiveIfReady();
-        inputRef.current.moveLeft = true;
-      } else if (key === 'd' || e.key === 'ArrowRight') {
+        holdBlock('high');
+        return;
+      }
+      if (key === '2' || key === 'f') {
         e.preventDefault();
-        ensureBoutActiveIfReady();
+        holdBlock('mid');
+        return;
+      }
+      if (key === '3' || key === 'v') {
+        e.preventDefault();
+        holdBlock('low');
+        return;
+      }
+
+      // 9 Footwork Patterns
+      if ((key === 'd' || e.key === 'ArrowRight') && !e.repeat) {
+        e.preventDefault();
+        const isDouble = e.shiftKey || now - lastTapTimeRef.current.d < 280;
+        lastTapTimeRef.current.d = now;
+        triggerFootwork(isDouble ? 'forward-slide-2' : 'forward-slide-1');
         inputRef.current.moveRight = true;
-      } else if (key === 's' || e.key === 'ArrowDown') {
+        return;
+      }
+      if ((key === 'a' || e.key === 'ArrowLeft') && !e.repeat) {
         e.preventDefault();
-        ensureBoutActiveIfReady();
-        inputRef.current.guard = true;
-      } else if (e.code === 'Space') {
+        const isDouble = e.shiftKey || now - lastTapTimeRef.current.a < 280;
+        lastTapTimeRef.current.a = now;
+        triggerFootwork(isDouble ? 'back-slide-2' : 'back-slide-1');
+        inputRef.current.moveLeft = true;
+        return;
+      }
+      if ((key === 'w' || e.key === 'ArrowUp') && !e.repeat) {
         e.preventDefault();
-        if (!e.repeat) {
-          soundEngine.unlockAudio();
-          ensureBoutActiveIfReady();
-          inputRef.current.dash = true;
-        }
-      } else if (key in HOTKEY_TO_TECHNIQUE && !e.repeat) {
+        triggerFootwork('forward-step');
+        return;
+      }
+      if ((key === 's' || e.key === 'ArrowDown') && !e.repeat) {
         e.preventDefault();
-        soundEngine.unlockAudio();
-        ensureBoutActiveIfReady();
-        inputRef.current.queuedTechnique = HOTKEY_TO_TECHNIQUE[key];
-      } else if (key === 'p' && !e.repeat && !activeIvrIncident && matchPhase === 'live') {
+        triggerFootwork('back-step');
+        return;
+      }
+      if (e.code === 'Space' && !e.repeat) {
+        e.preventDefault();
+        triggerFootwork('switch-hop');
+        return;
+      }
+      if (key === 'e' && !e.repeat) {
+        e.preventDefault();
+        triggerFootwork('diag-advance');
+        return;
+      }
+      if (key === 'q' && !e.repeat) {
+        e.preventDefault();
+        triggerFootwork('diag-retreat');
+        return;
+      }
+
+      // 3 Feints (Z, X, C)
+      if (key === 'z' && !e.repeat) {
+        e.preventDefault();
+        triggerFeint('bounce-feint');
+        return;
+      }
+      if (key === 'x' && !e.repeat) {
+        e.preventDefault();
+        triggerFeint('knee-feint');
+        return;
+      }
+      if (key === 'c' && !e.repeat) {
+        e.preventDefault();
+        triggerFeint('shoulder-feint');
+        return;
+      }
+
+      // 9 Attacks (H, J, K, L, M, U, I, Y, O)
+      if (key in HOTKEY_TO_ATTACK && !e.repeat) {
+        e.preventDefault();
+        triggerAttack(HOTKEY_TO_ATTACK[key]);
+        return;
+      }
+
+      // Pause
+      if (key === 'p' && !e.repeat && !activeIvrIncident && matchPhase === 'live') {
         setIsPaused((p) => !p);
       }
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
-      if (key === 'a' || e.key === 'ArrowLeft') {
-        inputRef.current.moveLeft = false;
-      } else if (key === 'd' || e.key === 'ArrowRight') {
-        inputRef.current.moveRight = false;
-      } else if (key === 's' || e.key === 'ArrowDown') {
-        inputRef.current.guard = false;
+      if (key === 'a' || e.key === 'ArrowLeft') inputRef.current.moveLeft = false;
+      if (key === 'd' || e.key === 'ArrowRight') inputRef.current.moveRight = false;
+      if (
+        (key === '1' || key === 'r') &&
+        inputRef.current.blockZone === 'high'
+      ) {
+        inputRef.current.blockZone = null;
+      }
+      if (
+        (key === '2' || key === 'f') &&
+        inputRef.current.blockZone === 'mid'
+      ) {
+        inputRef.current.blockZone = null;
+      }
+      if (
+        (key === '3' || key === 'v') &&
+        inputRef.current.blockZone === 'low'
+      ) {
+        inputRef.current.blockZone = null;
       }
     };
 
     const onBlur = () => {
       inputRef.current.moveLeft = false;
       inputRef.current.moveRight = false;
-      inputRef.current.guard = false;
+      inputRef.current.blockZone = null;
       inputRef.current.dash = false;
-      inputRef.current.queuedTechnique = null;
+      inputRef.current.queuedAttack = null;
+      inputRef.current.queuedFootwork = null;
+      inputRef.current.queuedFeint = null;
     };
 
     window.addEventListener('keydown', onKeyDown);
@@ -363,9 +561,17 @@ export function KyorugiArena(props: PageProps) {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [isArenaVisible, activeIvrIncident, matchPhase, ensureBoutActiveIfReady]);
+  }, [
+    isArenaVisible,
+    activeIvrIncident,
+    matchPhase,
+    holdBlock,
+    triggerFootwork,
+    triggerFeint,
+    triggerAttack,
+  ]);
 
-  // Main 60fps Combat Loop (also gently animates bouncing stance in 'ready' preview)
+  // Main 60fps Combat Simulation Loop + Audio Drain + Drill Progress + Auto-Save Replay
   useEffect(() => {
     if (!isArenaVisible) return;
 
@@ -381,17 +587,18 @@ export function KyorugiArena(props: PageProps) {
       const inPreFightReady = activeTab === 'match' && matchPhase === 'ready';
 
       if (inPreFightReady) {
-        // Alive Olympic warm-up bounce on the octagon before Si-jak!
         sim.simTime += dt;
         sim.chung.bouncePhase += dt * 7.5;
         sim.hong.bouncePhase += dt * 7.2;
         sim.refereeCallout = null;
       } else if (!isPaused && !activeIvrIncident) {
         stepSparringSimulation(sim, inputRef.current, dt, WT_RULES_BRIDGE);
-        inputRef.current.queuedTechnique = null;
+        inputRef.current.queuedAttack = null;
+        inputRef.current.queuedFootwork = null;
+        inputRef.current.queuedFeint = null;
         inputRef.current.dash = false;
 
-        // Drain procedural Web Audio cues
+        // Drain synthesized Web Audio cues
         if (sim.pendingAudio.length > 0) {
           const events = sim.pendingAudio.splice(0, sim.pendingAudio.length);
           for (const ev of events) {
@@ -420,42 +627,157 @@ export function KyorugiArena(props: PageProps) {
               case 'fanfare':
                 soundEngine.playPromotionFanfare();
                 break;
+              case 'footwork-slide':
+                soundEngine.playFootworkSlide(false);
+                break;
+              case 'footwork-double':
+                soundEngine.playFootworkSlide(true);
+                break;
+              case 'switch-hop':
+                soundEngine.playSwitchHop();
+                break;
+              case 'feint-whoosh':
+                soundEngine.playFeintWhoosh();
+                break;
+              case 'block-parry':
+                soundEngine.playBlockParry(ev.blockZone ?? 'mid', ev.perfectBlock);
+                break;
+              case 'combo-chain':
+                soundEngine.playComboChain(ev.comboStep ?? 1);
+                break;
             }
-            if (ev.speakKorean) {
-              soundEngine.speakKorean(ev.speakKorean);
-            }
+            if (ev.speakKorean) soundEngine.speakKorean(ev.speakKorean);
           }
         }
 
-        // Track Dojo Free Training Combo Drills
-        if (
-          sim.mode === 'training' &&
-          sim.lastChungScoredTech &&
-          sim.lastChungScoredTech.id !== lastDrillTechEventIdRef.current
-        ) {
-          lastDrillTechEventIdRef.current = sim.lastChungScoredTech.id;
-          const tech = sim.lastChungScoredTech.techniqueId;
-          const drill =
-            TRAINING_DRILLS.find((d) => d.id === activeDrillId) ??
-            TRAINING_DRILLS[0];
-          const expected = drill.sequence[drillStepIndex];
-          if (tech === expected) {
-            const nextIdx = drillStepIndex + 1;
-            if (nextIdx >= drill.sequence.length) {
-              setDrillStepIndex(0);
+        // Belt Fundamental Drills Progress Tracker
+        if (sim.mode === 'training' && !isDemoPlaying) {
+          // 1. Blocking Pillar Verification
+          if (
+            activeDrill.pillar === 'blocking' &&
+            sim.lastChungBlockEvent &&
+            sim.lastChungBlockEvent.id !== lastSeenBlockIdRef.current
+          ) {
+            lastSeenBlockIdRef.current = sim.lastChungBlockEvent.id;
+            const blk = sim.lastChungBlockEvent;
+            if (blk.outcome === 'just-block' || blk.outcome === 'block-success') {
+              const nextReps = drillRepsCompleted + 1;
+              setDrillRepsCompleted(nextReps);
               soundEngine.playSuccess();
-              setCompletedDrillIds((prev) => {
-                if (prev.includes(drill.id)) return prev;
-                addXP(drill.xpBonus, `Dojo Combo Drill: ${drill.title}`);
-                return [...prev, drill.id];
+              setDrillFeedback({
+                tone: 'good',
+                text:
+                  blk.outcome === 'just-block'
+                    ? locale === 'zh'
+                      ? '完美格挡 (Just Block)！立即衔接反击！'
+                      : 'JUST BLOCK! Clean parry!'
+                    : locale === 'zh'
+                      ? '三区格挡成功！继续保持距离读招。'
+                      : 'Clean zone block!',
               });
+              if (nextReps >= activeDrill.targetReps) {
+                const acc = Math.max(
+                  50,
+                  Math.round((nextReps / (nextReps + drillMistakes)) * 100)
+                );
+                const stars = (acc >= 90 ? 3 : acc >= 75 ? 2 : 1) as 1 | 2 | 3;
+                recordDrillResult({
+                  drillId: activeDrill.id,
+                  accuracy: acc,
+                  stars,
+                  xpReward: activeDrill.xpReward,
+                });
+                soundEngine.playPromotionFanfare();
+                setDrillFeedback({
+                  tone: 'complete',
+                  text:
+                    locale === 'zh'
+                      ? `专项考核通关！准确率 ${acc}% · 获得 +${activeDrill.xpReward} XP`
+                      : `Drill Mastered! ${acc}% Accuracy · +${activeDrill.xpReward} XP`,
+                });
+                setDrillRepsCompleted(0);
+              }
             } else {
-              setDrillStepIndex(nextIdx);
+              setDrillMistakes((m) => m + 1);
+              setDrillFeedback({
+                tone: 'warn',
+                text:
+                  locale === 'zh'
+                    ? '格挡分区错误！请根据来腿高度切换上/中/下格挡。'
+                    : 'Wrong block zone! Match High / Mid / Low to incoming attack.',
+              });
+            }
+          }
+
+          // 2. Footwork & Combo Pillars Verification
+          if (
+            activeDrill.pillar !== 'blocking' &&
+            sim.lastChungMoveEvent &&
+            sim.lastChungMoveEvent.id !== lastSeenMoveIdRef.current
+          ) {
+            lastSeenMoveIdRef.current = sim.lastChungMoveEvent.id;
+            const mv = sim.lastChungMoveEvent;
+            const expected = activeDrillSequence[drillStepIndex];
+            if (mv.moveId === expected) {
+              const nextStep = drillStepIndex + 1;
+              if (nextStep >= activeDrillSequence.length) {
+                const distZone = classifyDistanceZone(mv.distanceM);
+                const distOk =
+                  !activeDrill.targetDistance ||
+                  distZone === activeDrill.targetDistance ||
+                  activeDrill.pillar === 'combo';
+                const nextReps = drillRepsCompleted + (distOk ? 1 : 0);
+                setDrillStepIndex(0);
+                if (distOk) {
+                  setDrillRepsCompleted(nextReps);
+                  soundEngine.playSuccess();
+                  setDrillFeedback({
+                    tone: 'good',
+                    text:
+                      locale === 'zh'
+                        ? `完成第 ${nextReps}/${activeDrill.targetReps} 组标准演练！`
+                        : `Rep ${nextReps}/${activeDrill.targetReps} completed cleanly!`,
+                  });
+                  if (nextReps >= activeDrill.targetReps) {
+                    const acc = Math.max(
+                      60,
+                      Math.round((nextReps / (nextReps + drillMistakes)) * 100)
+                    );
+                    const stars = (acc >= 90 ? 3 : acc >= 75 ? 2 : 1) as 1 | 2 | 3;
+                    recordDrillResult({
+                      drillId: activeDrill.id,
+                      accuracy: acc,
+                      stars,
+                      xpReward: activeDrill.xpReward,
+                    });
+                    soundEngine.playPromotionFanfare();
+                    setDrillFeedback({
+                      tone: 'complete',
+                      text:
+                        locale === 'zh'
+                          ? `专项训练达成！准确率 ${acc}% · 奖励 +${activeDrill.xpReward} XP`
+                          : `Drill Complete! ${acc}% Accuracy · +${activeDrill.xpReward} XP`,
+                    });
+                    setDrillRepsCompleted(0);
+                  }
+                } else {
+                  setDrillMistakes((m) => m + 1);
+                  setDrillFeedback({
+                    tone: 'warn',
+                    text:
+                      locale === 'zh'
+                        ? '动作正确但未落入目标距离区，请调整滑步距离！'
+                        : 'Move matched, adjust footwork spacing into the highlighted Target Distance Zone!',
+                  });
+                }
+              } else {
+                setDrillStepIndex(nextStep);
+              }
             }
           }
         }
 
-        // Persist Official Match Result once when match finishes
+        // Persist Official Match Result + Full 3D Replay Recording on Match End!
         if (
           sim.mode === 'match' &&
           sim.matchState.status === 'finished' &&
@@ -463,9 +785,13 @@ export function KyorugiArena(props: PageProps) {
         ) {
           matchRecordedRef.current = true;
           const won = sim.matchState.winner === 'chung';
+          const aiProf = AI_ARCHETYPES[sim.aiArchetypeId];
+          const oppName = aiProf.name.en;
+          const oppTier = aiProf.rankLabel.en;
+
           const outcome = recordKyorugiMatch({
-            opponentName: AI_ARCHETYPES[sim.aiArchetypeId].name,
-            opponentTier: AI_ARCHETYPES[sim.aiArchetypeId].name,
+            opponentName: oppName,
+            opponentTier: oppTier,
             weightClassId: sim.weightClassId,
             won,
             roundsWon: sim.matchState.roundsWon.chung,
@@ -474,11 +800,17 @@ export function KyorugiArena(props: PageProps) {
             totalPointsScored: sim.chungTotalScored,
             spinningKicksLanded: sim.chungSpinningLanded,
           });
+
+          const recording = buildMatchReplayRecording(sim, oppName, oppTier);
+          saveMatchReplay(recording);
+          setSelectedReplayId(recording.id);
+
           setMatchRewardSummary({
             xpEarned: outcome.xpEarned,
             ratingDelta: outcome.ratingDelta,
             spinningKicksLanded: sim.chungSpinningLanded,
             totalPointsScored: sim.chungTotalScored,
+            replayId: recording.id,
           });
         }
       }
@@ -489,6 +821,7 @@ export function KyorugiArena(props: PageProps) {
         hong: sim.hong,
         vfx: sim.vfx,
         refereeCallout: sim.refereeCallout,
+        lastImpact: sim.lastImpact,
         screenShake: sim.screenShake,
         trainingMode: sim.mode === 'training',
       };
@@ -510,13 +843,18 @@ export function KyorugiArena(props: PageProps) {
     matchPhase,
     isPaused,
     activeIvrIncident,
-    activeDrillId,
+    isDemoPlaying,
+    activeDrill,
+    activeDrillSequence,
     drillStepIndex,
-    addXP,
+    drillRepsCompleted,
+    drillMistakes,
+    locale,
     recordKyorugiMatch,
+    recordDrillResult,
+    saveMatchReplay,
   ]);
 
-  // Request IVR (Instant Video Replay)
   const handleRequestIvr = () => {
     const sim = simRef.current;
     if (sim.mode !== 'match' || sim.matchState.ivrRemaining.chung <= 0) return;
@@ -524,16 +862,13 @@ export function KyorugiArena(props: PageProps) {
     soundEngine.unlockAudio();
     soundEngine.playWhistle('double');
     soundEngine.speakKorean('비디오 판독');
-    const incident = buildOnDemandIvrIncident(sim);
-    setActiveIvrIncident(incident);
+    setActiveIvrIncident(buildOnDemandIvrIncident(sim));
   };
 
-  // Resolve IVR Verdict via kukkiwon-data's pure WT rules engine
   const handleResolveIvrVerdict = (
     incident: ReviewableIncident
   ): IVRAppealResult => {
     const sim = simRef.current;
-
     let appealType: IVRAppealRequest['appealType'] = 'add-head-kick';
     let pointsDelta: number | undefined;
     let targetCorner: 'chung' | 'hong' | undefined;
@@ -561,7 +896,7 @@ export function KyorugiArena(props: PageProps) {
       appealType,
       pointsDelta,
       targetCorner,
-      reason: incident.summary,
+      reason: lt(incident.summary),
     };
 
     const { match, result } = WT_RULES_BRIDGE.resolveIvrAppeal(
@@ -601,10 +936,8 @@ export function KyorugiArena(props: PageProps) {
       ? AI_ARCHETYPE_LIST[currentAiIdx + 1]
       : null;
 
-  const activeDrill =
-    TRAINING_DRILLS.find((d) => d.id === activeDrillId) ?? TRAINING_DRILLS[0];
-  const highlightedTrainingTech =
-    activeTab === 'training' ? activeDrill.sequence[drillStepIndex] ?? null : null;
+  const highlightedDrillMove: CombatMoveId | null =
+    activeTab === 'drills' ? activeDrillSequence[drillStepIndex] ?? null : null;
 
   const distanceMeters = Math.hypot(
     sim.hong.x - sim.chung.x,
@@ -613,34 +946,32 @@ export function KyorugiArena(props: PageProps) {
 
   return (
     <div className="mx-auto max-w-7xl space-y-4 px-4 py-5 sm:px-6">
-      {/* Top Module Header & 3 Primary Mode Tabs */}
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+      {/* Header & 4 Primary v2.0 Mode Tabs */}
+      <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="font-korean text-xs font-bold tracking-widest text-[#F0B93A]">
-              겨루기 올림픽 경기장
-            </span>
-            <span className="text-white/25">·</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <KoreanTerm hangul="겨루기" romanization="Kyorugi" size="xs" variant="pill" />
             <span className="font-score text-xs font-semibold text-[#A9B2C3]">
-              8M × 8M WT OLYMPIC OCTAGON
+              8M × 8M TRUE 3D OCTAGON
             </span>
           </div>
-          <h1 className="font-display-regal text-2xl font-bold tracking-wide text-[#F5F2EB] sm:text-3xl">
-            KYORUGI OCTAGON
+          <h1 className="font-display-regal mt-1 text-2xl font-bold tracking-wide text-[#F5F2EB] sm:text-3xl">
+            {t('kyorugi.title')}
           </h1>
         </div>
 
-        {/* 3 Mode Tabs */}
+        {/* 4 Tabs: Match | Belt Drills | 3D Replay & Review | Center Referee Lab */}
         <div
-          className="inline-flex rounded-xl border border-white/12 bg-[#0D131F] p-1"
+          className="inline-flex flex-wrap rounded-xl border border-white/12 bg-[#0D131F] p-1"
           role="tablist"
           aria-label="Kyorugi Arena Modes"
         >
           {(
             [
-              { id: 'match' as const, label: 'Olympic Match', icon: Swords },
-              { id: 'training' as const, label: 'Sparring Dojo', icon: Dumbbell },
-              { id: 'referee' as const, label: 'Referee Lab', icon: Gavel },
+              { id: 'match' as const, label: t('kyorugi.tabMatch'), icon: Swords },
+              { id: 'drills' as const, label: t('kyorugi.tabDrills'), icon: Dumbbell },
+              { id: 'replay' as const, label: t('kyorugi.tabReplay'), icon: Film },
+              { id: 'referee' as const, label: t('kyorugi.tabReferee'), icon: Gavel },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;
@@ -652,7 +983,7 @@ export function KyorugiArena(props: PageProps) {
                 role="tab"
                 aria-selected={active}
                 onClick={() => handleTabChange(tab.id)}
-                className={`flex cursor-pointer items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold transition sm:px-4 ${
+                className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition sm:px-3.5 ${
                   active
                     ? 'bg-gradient-to-r from-[#1E6BFF] to-[#3B82F6] text-white shadow-md'
                     : 'text-[#A9B2C3] hover:bg-white/5 hover:text-white'
@@ -666,7 +997,7 @@ export function KyorugiArena(props: PageProps) {
         </div>
       </div>
 
-      {/* FULL MATCH SETUP / TOURNAMENT LADDER VIEW (when toggled) */}
+      {/* FULL MATCH SETUP / TOURNAMENT LADDER VIEW */}
       {activeTab === 'match' && matchPhase === 'setup' && (
         <MatchSetupPanel
           weightClasses={OLYMPIC_WEIGHT_CLASSES}
@@ -692,13 +1023,16 @@ export function KyorugiArena(props: PageProps) {
         />
       )}
 
-      {/* LIVE OCTAGON ARENA (Tab 1 Olympic Match & Tab 2 Sparring Dojo) */}
+      {/* LIVE 3D OCTAGON ARENA (Tab 1 Olympic Match & Tab 2 White→Black Belt Drills) */}
       {isArenaVisible && (
         <div className="space-y-3">
-          {/* Official WT Broadcast Scoreboard HUD */}
           <BroadcastHUD
             playerName={dojangState.playerName}
-            playerBeltLabel={currentBeltVisual.shortName}
+            playerBeltLabel={
+              locale === 'zh'
+                ? currentBeltVisual.shortNameZh
+                : currentBeltVisual.shortName
+            }
             aiProfile={selectedAiProfile}
             weightClass={selectedWeightClass}
             matchState={sim.matchState}
@@ -712,12 +1046,12 @@ export function KyorugiArena(props: PageProps) {
             canRequestIvr={canRequestIvr}
             isBetweenRounds={sim.matchState.status === 'between-rounds'}
             betweenRoundsTimer={sim.betweenRoundsTimer}
-            trainingMode={activeTab === 'training'}
+            trainingMode={activeTab === 'drills'}
             trainingHits={sim.trainingHits}
             trainingBestPower={sim.trainingBestPower}
           />
 
-          {/* Compact Arena Utility & Quick-Setup Strip */}
+          {/* Compact Arena Controls Bar */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               {activeTab === 'match' && (
@@ -729,7 +1063,7 @@ export function KyorugiArena(props: PageProps) {
                       className="gold-glow inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#1E6BFF] to-[#F0B93A] px-3.5 py-1.5 text-xs font-extrabold text-white transition hover:brightness-110"
                     >
                       <Play className="h-3.5 w-3.5 fill-current" />
-                      START BOUT · SI-JAK!
+                      {locale === 'zh' ? '开始实战 · 시작!' : 'START BOUT · SI-JAK!'}
                     </button>
                   ) : (
                     <button
@@ -739,11 +1073,11 @@ export function KyorugiArena(props: PageProps) {
                     >
                       {isPaused ? (
                         <>
-                          <Play className="h-3.5 w-3.5 text-emerald-400" /> Resume
+                          <Play className="h-3.5 w-3.5 text-emerald-400" /> {t('common.play')}
                         </>
                       ) : (
                         <>
-                          <Pause className="h-3.5 w-3.5 text-[#FFD466]" /> Pause (P)
+                          <Pause className="h-3.5 w-3.5 text-[#FFD466]" /> {t('common.pause')} (P)
                         </>
                       )}
                     </button>
@@ -759,7 +1093,7 @@ export function KyorugiArena(props: PageProps) {
                       className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#F0B93A] px-3 py-1.5 text-xs font-extrabold text-[#090C12] hover:bg-[#FFD466]"
                     >
                       <FastForward className="h-3.5 w-3.5" />
-                      Start Round {sim.matchState.currentRound + 1} Now
+                      R{sim.matchState.currentRound + 1}
                     </button>
                   )}
 
@@ -768,7 +1102,7 @@ export function KyorugiArena(props: PageProps) {
                     onClick={() => startFreshMatch()}
                     className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/12 bg-white/5 px-3 py-1.5 text-xs font-semibold text-[#A9B2C3] hover:text-white"
                   >
-                    <RotateCcw className="h-3.5 w-3.5" /> Restart Bout
+                    <RotateCcw className="h-3.5 w-3.5" /> {t('common.reset')}
                   </button>
 
                   <button
@@ -780,10 +1114,9 @@ export function KyorugiArena(props: PageProps) {
                     className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#F0B93A]/35 bg-[#F0B93A]/10 px-3 py-1.5 text-xs font-bold text-[#FFD466] hover:bg-[#F0B93A]/20"
                   >
                     <Settings2 className="h-3.5 w-3.5" />
-                    Opponent & Weight Setup
+                    {locale === 'zh' ? '对手与级别设置' : 'Opponent & Weight'}
                   </button>
 
-                  {/* Quick 4-Archetype Pills */}
                   <div className="hidden items-center gap-1 rounded-lg border border-white/10 bg-[#0A0F1A] p-0.5 xl:flex">
                     {AI_ARCHETYPE_LIST.map((ai) => (
                       <button
@@ -796,20 +1129,21 @@ export function KyorugiArena(props: PageProps) {
                             : 'text-[#A9B2C3] hover:text-white'
                         }`}
                       >
-                        {ai.name.split(' ')[0]}
+                        {lt(ai.name).split(' ')[0]}
                       </button>
                     ))}
                   </div>
                 </>
               )}
 
-              {activeTab === 'training' && (
+              {activeTab === 'drills' && (
                 <button
                   type="button"
-                  onClick={() => startTrainingSession(trainingPartnerMode)}
+                  onClick={() => startDrillSession(activeDrill)}
                   className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/12 bg-white/5 px-3 py-1.5 text-xs font-semibold text-[#A9B2C3] hover:text-white"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" /> Reset Positions & Hits
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  {locale === 'zh' ? '重置当前考级课' : 'Reset Active Drill'}
                 </button>
               )}
             </div>
@@ -823,24 +1157,36 @@ export function KyorugiArena(props: PageProps) {
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-[11px] font-semibold text-[#A9B2C3] hover:text-[#FFD466]"
             >
               <Volume2 className="h-3.5 w-3.5" />
-              Korean Ref Audio
+              {locale === 'zh' ? '韩语裁判口令试听' : 'Korean Ref Audio'}
             </button>
           </div>
 
-          {/* 2.5D Olympic Octagon Canvas */}
+          {/* TRUE 3D OLYMPIC OCTAGON CANVAS */}
           <div className="relative">
-            <OctagonCanvas renderStateRef={canvasRenderRef} />
+            <OctagonCanvas
+              renderStateRef={canvasRenderRef}
+              chungBelt={chungBeltConfig}
+              hongDanBars={selectedAiProfile.difficultyStars}
+              initialCameraPreset="broadcast"
+              showCameraBar={true}
+              defaultShowDistanceRings={activeTab === 'drills'}
+            />
 
-            {/* Subtle Top Banner in Pre-Fight Ready State (keeps fighters 100% unobstructed!) */}
+            {/* Unobtrusive Pre-Fight Launch Strip */}
             {activeTab === 'match' && matchPhase === 'ready' && (
-              <div className="pointer-events-none absolute inset-x-0 top-4 flex justify-center px-4">
-                <div className="pointer-events-auto flex flex-wrap items-center gap-3 rounded-2xl border border-[#F0B93A]/50 bg-[#070A12]/85 px-4 py-2.5 shadow-2xl backdrop-blur-md">
+              <div className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center px-4">
+                <div className="pointer-events-auto flex flex-wrap items-center gap-3 rounded-2xl border border-[#F0B93A]/50 bg-[#070A12]/88 px-4 py-2.5 shadow-2xl backdrop-blur-md">
                   <div className="text-left">
-                    <div className="font-korean text-xs font-bold text-[#FFD466]">
-                      준비 · JUNBI — {selectedWeightClass.label} vs {selectedAiProfile.name}
+                    <div className="flex items-center gap-2">
+                      <KoreanTerm hangul="준비" romanization="Junbi" size="xs" variant="inline" />
+                      <span className="text-xs font-bold text-[#FFD466]">
+                        vs {lt(selectedAiProfile.name)}
+                      </span>
                     </div>
                     <div className="text-[11px] text-[#A9B2C3]">
-                      Press any combat key (<span className="text-white">A/D, J–O</span>) or click below to begin Best-of-3 ({roundDurationSec === 120 ? '2:00 Olympic' : `${roundDurationSec}s`} rounds)
+                      {locale === 'zh'
+                        ? '按下任意步法/攻击键（A/D/W/S/J–O）或点击开战立即进入3D实战'
+                        : 'Press any combat key (A/D/W/S/J–O) or click SI-JAK! to fight'}
                     </div>
                   </div>
                   <button
@@ -849,34 +1195,35 @@ export function KyorugiArena(props: PageProps) {
                     className="gold-glow inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#1E6BFF] to-[#F0B93A] px-4 py-2 text-xs font-extrabold tracking-wide text-white transition hover:brightness-110"
                   >
                     <Play className="h-3.5 w-3.5 fill-current" />
-                    SI-JAK! (FIGHT)
+                    SI-JAK!
                   </button>
                 </div>
               </div>
             )}
 
-            {/* Pause Overlay */}
+            {/* Pause Banner (keeps 3D canvas orbitable so player can inspect angles while paused!) */}
             {isPaused && !activeIvrIncident && matchPhase === 'live' && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center rounded-2xl bg-black/65 backdrop-blur-xs">
-                <div className="font-korean text-lg font-bold text-[#F0B93A]">
-                  시간 · SHI-GAN!
+              <div className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center px-4">
+                <div className="pointer-events-auto flex flex-wrap items-center gap-3 rounded-2xl border border-[#F0B93A]/60 bg-[#070A12]/90 px-5 py-3 shadow-2xl backdrop-blur-md">
+                  <div>
+                    <div className="font-korean text-sm font-bold text-[#FFD466]">
+                      시간 · SHI-GAN ({locale === 'zh' ? '暂停中 · 可360°拖拽检视3D动作' : 'PAUSED · Drag 3D View to Inspect'})
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsPaused(false)}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#F0B93A] px-4 py-2 text-xs font-extrabold text-[#090C12] hover:bg-[#FFD466]"
+                  >
+                    <Play className="h-3.5 w-3.5 fill-current" />
+                    GYE-SOK!
+                  </button>
                 </div>
-                <div className="font-display-regal mt-1 text-2xl font-bold text-white">
-                  BOUT PAUSED
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsPaused(false)}
-                  className="mt-4 inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#F0B93A] px-5 py-2.5 text-xs font-extrabold text-[#090C12] hover:bg-[#FFD466]"
-                >
-                  <Play className="h-4 w-4 fill-current" />
-                  GYE-SOK! (RESUME)
-                </button>
               </div>
             )}
           </div>
 
-          {/* Tactile On-Screen Action Deck + Keybind Guide */}
+          {/* 9-Footwork / 3-Feint / 3-Zone-Block / 9-Strike Tactical Action Deck */}
           <ActionDeck
             chung={sim.chung}
             disabled={
@@ -886,28 +1233,26 @@ export function KyorugiArena(props: PageProps) {
                 matchPhase === 'live' &&
                 sim.matchState.status === 'finished')
             }
-            highlightTechniqueId={highlightedTrainingTech}
-            onTriggerTechnique={triggerTechnique}
-            onHoldControl={handleHoldControl}
-            onDashBreak={triggerDashBreak}
+            highlightMoveId={highlightedDrillMove}
+            onTriggerAttack={triggerAttack}
+            onTriggerFootwork={triggerFootwork}
+            onTriggerFeint={triggerFeint}
+            onHoldBlock={holdBlock}
           />
 
-          {/* Training Dojo Telemetry Panel OR Live Match Telemetry Ticker */}
-          {activeTab === 'training' ? (
-            <TrainingDojoPanel
-              partnerMode={trainingPartnerMode}
-              onChangePartnerMode={handlePartnerModeChange}
-              distanceMeters={distanceMeters}
-              pssThresholds={sim.pssThresholds}
-              lastImpact={sim.lastImpact}
-              activeDrillId={activeDrillId}
+          {/* Tab 2: Belt Fundamental Drills Panel OR Tab 1: Live Competition Log */}
+          {activeTab === 'drills' ? (
+            <BeltDrillsPanel
+              activeDrill={activeDrill}
+              onSelectDrill={(d) => startDrillSession(d)}
               drillStepIndex={drillStepIndex}
-              completedDrillIds={completedDrillIds}
-              onSelectDrill={(id) => {
-                soundEngine.playUiClick();
-                setActiveDrillId(id);
-                setDrillStepIndex(0);
-              }}
+              drillRepsCompleted={drillRepsCompleted}
+              drillMistakes={drillMistakes}
+              distanceMeters={distanceMeters}
+              isDemoPlaying={isDemoPlaying}
+              onToggleDemo={() => setIsDemoPlaying((p) => !p)}
+              onResetDrill={() => startDrillSession(activeDrill)}
+              lastFeedback={drillFeedback}
             />
           ) : (
             <LiveEventTicker log={sim.matchState.log} />
@@ -915,7 +1260,16 @@ export function KyorugiArena(props: PageProps) {
         </div>
       )}
 
-      {/* TAB 3: CENTER REFEREE LAB (JOO-SHIM CHALLENGE) */}
+      {/* TAB 3: FULL 3D MATCH REPLAY & TACTICAL REVIEW STUDIO */}
+      {activeTab === 'replay' && (
+        <ReplayAnalysisPanel
+          savedReplays={dojangState.lastReplays}
+          initialReplayId={selectedReplayId}
+          chungBelt={chungBeltConfig}
+        />
+      )}
+
+      {/* TAB 4: CENTER REFEREE LAB */}
       {activeTab === 'referee' && (
         <RefereeLab
           scenarios={REFEREE_SCENARIOS}
@@ -924,12 +1278,11 @@ export function KyorugiArena(props: PageProps) {
         />
       )}
 
-      {/* IVR Slow-Motion Video Replay Modal */}
+      {/* True 3D IVR Slow-Motion Replay Modal */}
       {activeIvrIncident && (
         <IVRReplayModal
           incident={activeIvrIncident}
-          chungBeltColor={sim.chung.beltColor}
-          hongBeltColor={sim.hong.beltColor}
+          chungBelt={chungBeltConfig}
           onResolveVerdict={handleResolveIvrVerdict}
           onClose={() => {
             setActiveIvrIncident(null);
@@ -952,6 +1305,13 @@ export function KyorugiArena(props: PageProps) {
             onBackToSetup={() => {
               soundEngine.playUiClick();
               setMatchPhase('setup');
+            }}
+            onReviewReplay={() => {
+              soundEngine.playUiClick();
+              if (matchRewardSummary?.replayId) {
+                setSelectedReplayId(matchRewardSummary.replayId);
+              }
+              setActiveTab('replay');
             }}
             onNextOpponent={
               nextAiProfile

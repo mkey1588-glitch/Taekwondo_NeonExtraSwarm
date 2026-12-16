@@ -1,31 +1,21 @@
 import type {
+  BlockZone,
+  CombatAttackId,
+  CombatMoveId,
   Corner,
+  FeintId,
+  FootworkId,
   GamJeomReason,
   IVRAppealRequest,
   IVRAppealResult,
   KyorugiTechniqueId,
+  LocalizedText,
+  MatchReplayRecording,
   MatchState,
-} from '../../types/taekwondo';
-import type {
-  AiArchetypeId,
-  CombatAudioEvent,
-  CombatVfx,
-  FighterState,
-  PlayerInputState,
-  PssImpactEvent,
-  RefereeCallout,
   ReplayFighterSnapshot,
-  ReplayFrameSnapshot,
-  ReviewableIncident,
-  TrainingPartnerMode,
-} from './combatTypes';
-import {
-  AI_ARCHETYPES,
-  computeAiInput,
-  createAiMemory,
-  type AiBrainMemory,
-} from './aiBrains';
-import { computePssStrikePower, KYORUGI_TECHNIQUES } from './techniques';
+  ReplayFrame3D,
+  ReplayTimelineEvent,
+} from '../../types/taekwondo';
 import {
   advanceToNextRound as wtAdvanceToNextRound,
   createMatchState as wtCreateMatchState,
@@ -35,13 +25,32 @@ import {
   startRound as wtStartRound,
   tickRoundClock as wtTickRoundClock,
 } from '../rules/kyorugiRulesEngine';
-import { computeOctagonDistance } from '../../components/kyorugi/fighterRenderer';
+import type {
+  AiArchetypeId,
+  CombatAudioEvent,
+  CombatVfx,
+  FighterState,
+  PlayerInputState,
+  PssImpactEvent,
+  RefereeCallout,
+  ReviewableIncident,
+  TrainingPartnerMode,
+} from './combatTypes';
+import {
+  AI_ARCHETYPES,
+  computeAiInput,
+  createAiMemory,
+  type AiBrainMemory,
+} from './aiBrains';
+import {
+  COMBAT_ATTACKS,
+  computePssStrikePower,
+  FEINT_PHYSICS,
+  FOOTWORK_PHYSICS,
+  JUST_BLOCK_WINDOW_SEC,
+} from './techniques';
+import { analyzeMatchReplay } from './replayAnalyzer';
 
-/**
- * Pure bridge interface to kukkiwon-data's `kyorugiRulesEngine.ts` so every scoring event,
- * Gam-jeom, 12-pt PTG, 5-Gam-jeom PUN, Best-of-3 round end, tiebreaker, and IVR resolution
- * uses `kyorugiRulesEngine.ts` as the single source of truth.
- */
 export interface KyorugiRulesBridge {
   createMatch: (opts: {
     weightClassId: string;
@@ -69,10 +78,6 @@ export interface KyorugiRulesBridge {
   ) => { match: MatchState; result: IVRAppealResult };
 }
 
-/**
- * Default bridge bound directly to kukkiwon-data's pure WT Kyorugi Rules Engine
- * (`src/engine/rules/kyorugiRulesEngine.ts`) as the single source of truth.
- */
 export const WT_RULES_BRIDGE: KyorugiRulesBridge = {
   createMatch: ({ weightClassId, roundDurationSec }) =>
     wtCreateMatchState({ weightClassId, roundDurationSec, startImmediately: false }),
@@ -90,12 +95,17 @@ export const WT_RULES_BRIDGE: KyorugiRulesBridge = {
 export const OCTAGON_INNER_RADIUS = 3.2;
 export const OCTAGON_BOUNDARY_RADIUS = 4.0;
 const OUT_OF_BOUNDS_LIMIT = 3.92;
-const MAX_REPLAY_FRAMES = 96; // ~4.8s rolling buffer at 20Hz
+const MAX_MATCH_REPLAY_FRAMES = 650; // ~43s @ 15Hz for crisp localStorage & smooth 3D review
+
+export function computeOctagonDistance(x: number, z: number): number {
+  return Math.max(Math.abs(x), Math.abs(z), (Math.abs(x) + Math.abs(z)) * Math.SQRT1_2);
+}
 
 export interface SparringSimulationState {
   simTime: number;
   mode: 'match' | 'training';
   trainingPartnerMode: TrainingPartnerMode;
+  drillIncomingSequence?: CombatAttackId[];
   aiArchetypeId: AiArchetypeId;
   weightClassId: string;
   pssThresholds: { body: number; head: number };
@@ -111,35 +121,53 @@ export interface SparringSimulationState {
   betweenRoundsTimer: number;
   refereeCallout: RefereeCallout | null;
   lastImpact: PssImpactEvent | null;
-  replayBuffer: ReplayFrameSnapshot[];
+  /** Full 3D match recording buffer (15Hz ReplayFrame3D + tagged tactical events) */
+  replayFrames: ReplayFrame3D[];
+  replayEvents: ReplayTimelineEvent[];
   replaySampleAccum: number;
   reviewableIncident: ReviewableIncident | null;
-  /** Live stats for training & post-match highlights */
+  /** Live counters & Drill Academy telemetry hooks */
   trainingHits: number;
   trainingBestPower: number;
   chungSpinningLanded: number;
   chungTotalScored: number;
-  /** Queued audio cues drained by the UI host loop */
   pendingAudio: CombatAudioEvent[];
-  /** Callback tag when player lands a technique in training combo drills */
-  lastChungScoredTech: { id: number; techniqueId: KyorugiTechniqueId } | null;
+  lastChungScoredTech: { id: number; attackId: CombatAttackId; techniqueId: KyorugiTechniqueId } | null;
+  lastChungMoveEvent: { id: number; moveId: CombatMoveId; distanceM: number } | null;
+  lastChungBlockEvent: {
+    id: number;
+    zone: BlockZone;
+    outcome: 'just-block' | 'block-success' | 'wrong-zone';
+    attackId: CombatAttackId;
+  } | null;
 }
 
 export function createInitialFighter(
   corner: Corner,
-  beltColor: string
+  beltColor: string,
+  beltStripeColor?: string,
+  danBars?: number
 ): FighterState {
   return {
     corner,
-    x: corner === 'chung' ? -1.15 : 1.15,
+    x: corner === 'chung' ? -1.2 : 1.2,
     z: 0,
     vx: 0,
     vz: 0,
     facing: corner === 'chung' ? 1 : -1,
+    stanceSide: corner === 'chung' ? 'left' : 'right',
     stamina: 100,
     maxStamina: 100,
-    guard: 'none',
+    activeBlockZone: null,
+    blockStartedAt: -10,
+    justBlockCounterTimer: 0,
+    footwork: null,
+    feint: null,
+    feintBaitTimer: 0,
+    lastFeintId: null,
     action: null,
+    comboChain: [],
+    comboResetTimer: 0,
     hitstun: 0,
     knockdown: 0,
     clinchTimer: 0,
@@ -153,6 +181,8 @@ export function createInitialFighter(
     hitFlashZone: null,
     bouncePhase: corner === 'chung' ? 0 : Math.PI * 0.7,
     beltColor,
+    beltStripeColor,
+    danBars,
   };
 }
 
@@ -163,8 +193,11 @@ export function createSparringSimulation(params: {
   roundDurationSec: number;
   pssThresholds: { body: number; head: number };
   playerBeltColor: string;
+  playerBeltStripeColor?: string;
+  playerDanBars?: number;
   rules: KyorugiRulesBridge;
   trainingPartnerMode?: TrainingPartnerMode;
+  drillIncomingSequence?: CombatAttackId[];
 }): SparringSimulationState {
   const {
     mode,
@@ -173,8 +206,11 @@ export function createSparringSimulation(params: {
     roundDurationSec,
     pssThresholds,
     playerBeltColor,
+    playerBeltStripeColor,
+    playerDanBars,
     rules,
     trainingPartnerMode = 'passive',
+    drillIncomingSequence,
   } = params;
 
   const aiProfile = AI_ARCHETYPES[aiArchetypeId];
@@ -185,18 +221,24 @@ export function createSparringSimulation(params: {
     simTime: 0,
     mode,
     trainingPartnerMode,
+    drillIncomingSequence,
     aiArchetypeId,
     weightClassId,
     pssThresholds,
     matchState,
-    chung: createInitialFighter('chung', playerBeltColor),
-    hong: createInitialFighter('hong', aiProfile.beltColor),
+    chung: createInitialFighter(
+      'chung',
+      playerBeltColor,
+      playerBeltStripeColor,
+      playerDanBars
+    ),
+    hong: createInitialFighter('hong', aiProfile.beltColor, undefined, aiProfile.difficultyStars),
     aiMemory: createAiMemory(),
     vfx: [],
     nextId: 1,
     hitStopTimer: 0,
     screenShake: 0,
-    kalYeoFreezeTimer: mode === 'match' ? 0.9 : 0,
+    kalYeoFreezeTimer: mode === 'match' ? 0.85 : 0,
     betweenRoundsTimer: 0,
     refereeCallout:
       mode === 'match'
@@ -204,20 +246,23 @@ export function createSparringSimulation(params: {
             korean: '시작!',
             roman: 'SI-JAK!',
             english: 'ROUND 1 · FIGHT!',
+            chinese: '第1局 · 开始！',
             tone: 'gold',
-            timer: 1.25,
-            duration: 1.25,
+            timer: 1.2,
+            duration: 1.2,
           }
         : {
             korean: '수련 시작!',
-            roman: 'DOJO PSS LAB',
-            english: 'FREE SPARRING TRAINING',
+            roman: 'BELT DRILL ACADEMY',
+            english: 'FUNDAMENTALS & COMBOS',
+            chinese: '考级专项训练开始！',
             tone: 'neutral',
-            timer: 1.2,
-            duration: 1.2,
+            timer: 1.1,
+            duration: 1.1,
           },
     lastImpact: null,
-    replayBuffer: [],
+    replayFrames: [],
+    replayEvents: [],
     replaySampleAccum: 0,
     reviewableIncident: null,
     trainingHits: 0,
@@ -229,39 +274,109 @@ export function createSparringSimulation(params: {
         ? [{ kind: 'whistle', speakKorean: '시작' }]
         : [{ kind: 'clapper' }],
     lastChungScoredTech: null,
+    lastChungMoveEvent: null,
+    lastChungBlockEvent: null,
   };
 }
 
 function resetFightersToMarks(state: SparringSimulationState) {
-  const cb = state.chung.beltColor;
-  const hb = state.hong.beltColor;
+  const c = state.chung;
+  const h = state.hong;
   state.chung = {
-    ...createInitialFighter('chung', cb),
-    stamina: Math.max(55, state.chung.stamina),
+    ...createInitialFighter('chung', c.beltColor, c.beltStripeColor, c.danBars),
+    stamina: Math.max(58, c.stamina),
   };
   state.hong = {
-    ...createInitialFighter('hong', hb),
-    stamina: Math.max(55, state.hong.stamina),
+    ...createInitialFighter('hong', h.beltColor, h.beltStripeColor, h.danBars),
+    stamina: Math.max(58, h.stamina),
   };
 }
 
-function snapshotFighter(f: FighterState): ReplayFighterSnapshot {
+export function getActiveRound(match: MatchState) {
+  return (
+    match.rounds[match.currentRound - 1] ??
+    match.rounds[match.rounds.length - 1]
+  );
+}
+
+export function snapshotFighter3D(
+  f: FighterState,
+  score: number,
+  gamJeom: number
+): ReplayFighterSnapshot {
+  let actionName = 'idle';
+  let actionPhase = 0;
+
+  if (f.knockdown > 0) {
+    actionName = 'knockdown';
+    actionPhase = 1;
+  } else if (f.hitstun > 0) {
+    actionName = 'hitstun';
+    actionPhase = Math.min(1, f.hitstun * 3);
+  } else if (f.action) {
+    actionName = f.action.attackId;
+    actionPhase = Math.min(
+      1,
+      f.action.elapsed / Math.max(0.01, f.action.totalDuration)
+    );
+  } else if (f.feint) {
+    actionName = f.feint.id;
+    actionPhase = Math.min(1, f.feint.elapsed / Math.max(0.01, f.feint.duration));
+  } else if (f.footwork) {
+    actionName = f.footwork.id;
+    actionPhase = Math.min(
+      1,
+      f.footwork.elapsed / Math.max(0.01, f.footwork.duration)
+    );
+  } else if (f.activeBlockZone) {
+    actionName = `block-${f.activeBlockZone}`;
+    actionPhase = 0.6;
+  }
+
   return {
-    x: f.x,
-    z: f.z,
+    x: Number(f.x.toFixed(3)),
+    z: Number(f.z.toFixed(3)),
     facing: f.facing,
-    guard: f.guard,
-    techniqueId: f.action?.techniqueId ?? null,
-    actionPhase: f.action?.phase ?? null,
-    actionProgress: f.action
-      ? Math.min(1, f.action.elapsed / Math.max(0.01, f.action.totalDuration))
-      : 0,
-    hitstun: f.hitstun,
-    knockdown: f.knockdown,
-    bouncePhase: f.bouncePhase,
-    hitFlashTimer: f.hitFlashTimer,
-    hitFlashZone: f.hitFlashZone,
+    stanceSide: f.stanceSide,
+    stamina: Math.round(f.stamina),
+    action: actionName,
+    actionPhase: Number(actionPhase.toFixed(3)),
+    activeBlockZone: f.activeBlockZone,
+    feintActive: f.feint?.id ?? null,
+    hitstun: Number(f.hitstun.toFixed(3)),
+    knockdown: Number(f.knockdown.toFixed(3)),
+    score,
+    gamJeom,
   };
+}
+
+export function buildCurrentFrame3D(state: SparringSimulationState): ReplayFrame3D {
+  const round = getActiveRound(state.matchState);
+  const dist = Math.hypot(state.hong.x - state.chung.x, state.hong.z - state.chung.z);
+  return {
+    timeSec: Number(state.simTime.toFixed(3)),
+    round: round.roundNumber,
+    clockRemaining: Number(round.timeRemainingSec.toFixed(2)),
+    distanceM: Number(dist.toFixed(2)),
+    chung: snapshotFighter3D(state.chung, round.chung.score, round.chung.gamJeom),
+    hong: snapshotFighter3D(state.hong, round.hong.score, round.hong.gamJeom),
+  };
+}
+
+function recordTimelineEvent(
+  state: SparringSimulationState,
+  ev: Omit<ReplayTimelineEvent, 'id' | 'timeSec' | 'round'>
+) {
+  const round = getActiveRound(state.matchState);
+  state.replayEvents.push({
+    ...ev,
+    id: `re-${state.nextId++}`,
+    timeSec: Number(state.simTime.toFixed(3)),
+    round: round.roundNumber,
+  });
+  if (state.replayEvents.length > 180) {
+    state.replayEvents.shift();
+  }
 }
 
 function pushVfx(state: SparringSimulationState, vfx: Omit<CombatVfx, 'id'>) {
@@ -277,28 +392,54 @@ function setCallout(
   roman: string,
   english: string,
   tone: RefereeCallout['tone'],
-  duration = 1.25
+  duration = 1.25,
+  chinese?: string
 ) {
   state.refereeCallout = {
     korean,
     roman,
     english,
+    chinese,
     tone,
     timer: duration,
     duration,
   };
 }
 
-export function getActiveRound(match: MatchState) {
-  return (
-    match.rounds[match.currentRound - 1] ??
-    match.rounds[match.rounds.length - 1]
-  );
+function pushComboMove(
+  state: SparringSimulationState,
+  fighter: FighterState,
+  moveId: CombatMoveId,
+  label: LocalizedText
+) {
+  if (fighter.comboResetTimer > 0 && fighter.comboChain.length > 0) {
+    fighter.comboChain = [...fighter.comboChain, moveId].slice(-6);
+    if (fighter.comboChain.length >= 2) {
+      state.pendingAudio.push({
+        kind: 'combo-chain',
+        comboStep: fighter.comboChain.length - 1,
+      });
+      if (fighter.corner === 'chung') {
+        recordTimelineEvent(state, {
+          corner: 'chung',
+          type: 'combo-link',
+          moveId,
+          label: {
+            zh: `连招衔接 (${fighter.comboChain.length}连)：${label.zh}`,
+            en: `Combo Link (${fighter.comboChain.length}×): ${label.en}`,
+            ko: `콤보 연결 (${fighter.comboChain.length}연속): ${label.ko}`,
+          },
+        });
+      }
+    }
+  } else {
+    fighter.comboChain = [moveId];
+  }
+  fighter.comboResetTimer = 1.45;
 }
 
 /**
- * Advances the real-time 60fps sparring simulation by `rawDt` seconds.
- * Mutates `state` in place for zero GC stutter at 60fps.
+ * Steps the full 60fps 3D Kyorugi combat simulation.
  */
 export function stepSparringSimulation(
   state: SparringSimulationState,
@@ -309,13 +450,10 @@ export function stepSparringSimulation(
   const dt = Math.min(0.05, Math.max(0.001, rawDt));
   state.simTime += dt;
 
-  // Decay visual timers always
   state.screenShake = Math.max(0, state.screenShake - dt * 4.5);
   if (state.refereeCallout) {
     state.refereeCallout.timer -= dt;
-    if (state.refereeCallout.timer <= 0) {
-      state.refereeCallout = null;
-    }
+    if (state.refereeCallout.timer <= 0) state.refereeCallout = null;
   }
   for (let i = state.vfx.length - 1; i >= 0; i--) {
     state.vfx[i].age += dt;
@@ -324,14 +462,12 @@ export function stepSparringSimulation(
     }
   }
 
-  // Match finished: idle bounce only
   if (state.mode === 'match' && state.matchState.status === 'finished') {
     state.chung.bouncePhase += dt * 4.2;
     state.hong.bouncePhase += dt * 4.2;
     return;
   }
 
-  // Between-rounds rest countdown
   if (state.mode === 'match' && state.matchState.status === 'between-rounds') {
     state.betweenRoundsTimer -= dt;
     state.chung.bouncePhase += dt * 5;
@@ -342,13 +478,11 @@ export function stepSparringSimulation(
     return;
   }
 
-  // Hit-stop impact freeze frames (AAA fighting feel!)
   if (state.hitStopTimer > 0) {
     state.hitStopTimer = Math.max(0, state.hitStopTimer - dt);
     return;
   }
 
-  // Referee Kal-yeo / Si-jak pause freeze
   if (state.kalYeoFreezeTimer > 0) {
     state.kalYeoFreezeTimer = Math.max(0, state.kalYeoFreezeTimer - dt);
     state.chung.bouncePhase += dt * 5.2;
@@ -356,7 +490,6 @@ export function stepSparringSimulation(
     return;
   }
 
-  // Advance official round clock in match mode
   if (state.mode === 'match') {
     const prevRoundNum = state.matchState.currentRound;
     const prevStatus = state.matchState.status;
@@ -366,7 +499,6 @@ export function stepSparringSimulation(
     }
   }
 
-  // Compute AI input for Hong (Red)
   const aiProfile = AI_ARCHETYPES[state.aiArchetypeId];
   const aiInput = computeAiInput({
     ai: state.hong,
@@ -376,9 +508,9 @@ export function stepSparringSimulation(
     dt,
     boundaryRadius: OCTAGON_BOUNDARY_RADIUS,
     trainingMode: state.mode === 'training' ? state.trainingPartnerMode : undefined,
+    drillIncomingSequence: state.drillIncomingSequence,
   });
 
-  // Update both fighters' movement, stamina, actions, and guard
   updateFighter(state, state.chung, state.hong, playerInput, dt, 1.0);
   updateFighter(
     state,
@@ -389,15 +521,12 @@ export function stepSparringSimulation(
     aiProfile.speedMultiplier
   );
 
-  // Resolve fighter body collision (prevent overlap, track clinch timer)
   resolveSpacingAndClinch(state, dt);
 
-  // Evaluate strike hitboxes during active windows
-  const contactThisFrame =
-    evaluateStrikeHit(state, state.chung, state.hong, rules) ||
-    evaluateStrikeHit(state, state.hong, state.chung, rules);
+  const hitChung = evaluateStrikeHit(state, state.chung, state.hong, rules);
+  const hitHong = evaluateStrikeHit(state, state.hong, state.chung, rules);
+  const contactThisFrame = hitChung || hitHong;
 
-  // Check if a strike ended the round (12-pt PTG) or match!
   if (state.mode === 'match') {
     const activeRound = getActiveRound(state.matchState);
     if (
@@ -410,42 +539,20 @@ export function stepSparringSimulation(
     }
   }
 
-  // Live WT Referee Rule Enforcement (Boundary Out, Passivity, Cut-kick >3s)
   if (state.mode === 'match') {
     enforceWtRefereeRules(state, dt, rules);
   } else {
-    // Training mode: keep inside octagon softly
     clampInsideTrainingMat(state.chung);
     clampInsideTrainingMat(state.hong);
   }
 
-  // Record 20Hz rolling IVR replay ring buffer
+  // Record 15Hz 3D Replay frames (plus immediate frame on any contact!)
   state.replaySampleAccum += dt;
-  if (state.replaySampleAccum >= 0.05 || contactThisFrame) {
+  if (state.replaySampleAccum >= 1 / 15 || contactThisFrame) {
     state.replaySampleAccum = 0;
-    const activeRound = getActiveRound(state.matchState);
-    state.replayBuffer.push({
-      simTime: state.simTime,
-      roundClock: activeRound.timeRemainingSec,
-      chung: snapshotFighter(state.chung),
-      hong: snapshotFighter(state.hong),
-      contactEvent: contactThisFrame
-        ? {
-            attacker: contactThisFrame.attacker,
-            techniqueId: contactThisFrame.techniqueId,
-            power: contactThisFrame.power,
-            threshold: contactThisFrame.threshold,
-            scored: contactThisFrame.scored,
-            targetZone: contactThisFrame.targetZone,
-            x: contactThisFrame.contactX,
-            yOffset: contactThisFrame.contactY,
-          }
-        : undefined,
-      boundaryDistChung: computeOctagonDistance(state.chung.x, state.chung.z),
-      boundaryDistHong: computeOctagonDistance(state.hong.x, state.hong.z),
-    });
-    if (state.replayBuffer.length > MAX_REPLAY_FRAMES) {
-      state.replayBuffer.shift();
+    state.replayFrames.push(buildCurrentFrame3D(state));
+    if (state.replayFrames.length > MAX_MATCH_REPLAY_FRAMES) {
+      state.replayFrames.shift();
     }
   }
 }
@@ -458,7 +565,7 @@ export function startNextMatchRound(
   state.matchState = rules.advanceToNextRound(state.matchState);
   state.matchState = rules.startRound(state.matchState);
   resetFightersToMarks(state);
-  state.kalYeoFreezeTimer = 0.9;
+  state.kalYeoFreezeTimer = 0.85;
   state.betweenRoundsTimer = 0;
   setCallout(
     state,
@@ -466,7 +573,8 @@ export function startNextMatchRound(
     `SI-JAK! · ROUND ${state.matchState.currentRound}`,
     'FIGHT!',
     'gold',
-    1.25
+    1.2,
+    `第${state.matchState.currentRound}局 · 开始！`
   );
   state.pendingAudio.push({ kind: 'whistle', speakKorean: '시작' });
 }
@@ -478,13 +586,21 @@ function handleRoundOrMatchTransition(
 ): boolean {
   if (prevStatus === 'in-progress' && state.matchState.status === 'finished') {
     const won = state.matchState.winner === 'chung';
+    recordTimelineEvent(state, {
+      corner: won ? 'chung' : 'hong',
+      type: 'round-end',
+      label: won
+        ? { zh: '青方获胜！', en: 'CHUNG VICTORY!', ko: '청 승!' }
+        : { zh: '红方获胜！', en: 'HONG VICTORY!', ko: '홍 승!' },
+    });
     setCallout(
       state,
       won ? '청 승!' : '홍 승!',
       won ? 'CHUNG SEUNG!' : 'HONG SEUNG!',
       `${state.matchState.winReason ?? 'PTF'} · MATCH COMPLETE`,
       won ? 'chung' : 'hong',
-      2.4
+      2.4,
+      won ? '青方获胜！比赛结束' : '红方获胜！比赛结束'
     );
     state.pendingAudio.push({
       kind: won ? 'fanfare' : 'whistle',
@@ -510,16 +626,224 @@ function handleRoundOrMatchTransition(
         ? '12-POINT GAP (PTG)!'
         : endedRound?.winReason === 'PUN'
           ? '5 GAM-JEOM FORFEIT (PUN)!'
-          : endedRound?.winReason === 'TIEBREAKER'
-            ? endedRound.tiebreakerReason ?? 'WT TIEBREAKER WIN'
-            : 'ROUND WON ON POINTS',
+          : 'ROUND COMPLETE',
       rWinner === 'chung' ? 'chung' : 'hong',
-      2.2
+      2.2,
+      endedRound?.winReason === 'PTG' ? '12分分差提前胜局 (PTG)!' : '本局结束'
     );
     state.pendingAudio.push({ kind: 'whistle', speakKorean: '그만' });
     return true;
   }
   return false;
+}
+
+function startFootwork(
+  state: SparringSimulationState,
+  fighter: FighterState,
+  opponent: FighterState,
+  fwId: FootworkId
+): boolean {
+  const fw = FOOTWORK_PHYSICS[fwId];
+  if (fighter.stamina < fw.staminaCost) return false;
+
+  fighter.stamina = Math.max(0, fighter.stamina - fw.staminaCost);
+  fighter.action = null;
+  fighter.feint = null;
+  fighter.activeBlockZone = null;
+  fighter.passivityTimer = Math.max(0, fighter.passivityTimer - 1.4);
+  fighter.passivityWarning = false;
+
+  if (fw.flipsStance) {
+    fighter.stanceSide = fighter.stanceSide === 'left' ? 'right' : 'left';
+  }
+
+  // Compute direction vector toward opponent on 2D octagon floor
+  const dx = opponent.x - fighter.x;
+  const dz = opponent.z - fighter.z;
+  const dist = Math.hypot(dx, dz) || 1;
+  const ux = dx / dist;
+  const uz = dz / dist;
+  // Perpendicular vector for diagonal angle-in / angle-out!
+  const px = -uz;
+  const pz = ux;
+
+  // Choose lateral side that stays cleaner inside the 8m×8m octagon
+  let lateralSign: 1 | -1 = fighter.z >= 0 ? -1 : 1;
+  if (Math.abs(fighter.z) < 0.25) {
+    lateralSign = fighter.stanceSide === 'left' ? 1 : -1;
+  }
+
+  const targetX = fighter.x + ux * fw.distanceDelta + px * fw.lateralDelta * lateralSign;
+  const targetZ = Math.max(
+    -3.35,
+    Math.min(3.35, fighter.z + uz * fw.distanceDelta + pz * fw.lateralDelta * lateralSign)
+  );
+
+  fighter.footwork = {
+    id: fwId,
+    elapsed: 0,
+    duration: fw.duration,
+    startX: fighter.x,
+    startZ: fighter.z,
+    targetX,
+    targetZ,
+    lateralSign,
+  };
+
+  pushComboMove(state, fighter, fwId, fw.shortName);
+
+  pushVfx(state, {
+    kind: 'dust',
+    x: fighter.x,
+    z: fighter.z,
+    yOffset: 0.04,
+    age: 0,
+    maxAge: 0.34,
+    color: 'rgba(226, 232, 240, 0.72)',
+  });
+
+  if (fwId === 'switch-hop') {
+    state.pendingAudio.push({ kind: 'switch-hop' });
+  } else if (fwId === 'forward-slide-2' || fwId === 'back-slide-2') {
+    state.pendingAudio.push({ kind: 'footwork-double' });
+  } else {
+    state.pendingAudio.push({ kind: 'footwork-slide' });
+  }
+
+  if (fighter.corner === 'chung') {
+    const newDist = Math.hypot(opponent.x - targetX, opponent.z - targetZ);
+    state.lastChungMoveEvent = {
+      id: state.nextId++,
+      moveId: fwId,
+      distanceM: Number(newDist.toFixed(2)),
+    };
+    recordTimelineEvent(state, {
+      corner: 'chung',
+      type: 'footwork',
+      moveId: fwId,
+      label: fw.name,
+    });
+  }
+
+  return true;
+}
+
+function startFeint(
+  state: SparringSimulationState,
+  fighter: FighterState,
+  opponent: FighterState,
+  feintId: FeintId
+): boolean {
+  const fe = FEINT_PHYSICS[feintId];
+  if (fighter.stamina < fe.staminaCost) return false;
+
+  fighter.stamina = Math.max(0, fighter.stamina - fe.staminaCost);
+  fighter.action = null;
+  fighter.footwork = null;
+  fighter.activeBlockZone = null;
+  fighter.facing = opponent.x >= fighter.x ? 1 : -1;
+  fighter.passivityTimer = Math.max(0, fighter.passivityTimer - 1.2);
+  fighter.feint = { id: feintId, elapsed: 0, duration: fe.duration };
+  fighter.feintBaitTimer = fe.baitWindowSec;
+  fighter.lastFeintId = feintId;
+
+  pushComboMove(state, fighter, feintId, fe.shortName);
+  state.pendingAudio.push({ kind: 'feint-whoosh' });
+
+  pushVfx(state, {
+    kind: 'popup',
+    x: fighter.x,
+    z: fighter.z,
+    yOffset: 1.72,
+    age: 0,
+    maxAge: 0.65,
+    color: '#38BDF8',
+    text: fe.shortName.en.toUpperCase(),
+    subtext: 'FEINT BAIT!',
+  });
+
+  if (fighter.corner === 'chung') {
+    state.lastChungMoveEvent = {
+      id: state.nextId++,
+      moveId: feintId,
+      distanceM: Number(
+        Math.hypot(opponent.x - fighter.x, opponent.z - fighter.z).toFixed(2)
+      ),
+    };
+    recordTimelineEvent(state, {
+      corner: 'chung',
+      type: 'feint',
+      moveId: feintId,
+      label: fe.name,
+    });
+  }
+
+  return true;
+}
+
+function startAttack(
+  state: SparringSimulationState,
+  fighter: FighterState,
+  opponent: FighterState,
+  attackId: CombatAttackId
+): boolean {
+  const spec = COMBAT_ATTACKS[attackId];
+  if (fighter.stamina < spec.staminaCost) return false;
+
+  fighter.stamina = Math.max(0, fighter.stamina - spec.staminaCost);
+  fighter.footwork = null;
+  fighter.feint = null;
+  fighter.activeBlockZone = null;
+  fighter.facing = opponent.x >= fighter.x ? 1 : -1;
+  fighter.passivityTimer = 0;
+  fighter.passivityWarning = false;
+
+  if (attackId === 'cut-kick') {
+    fighter.cutKickHoldTimer += 1.45;
+  }
+
+  const oppVulnerable =
+    opponent.action !== null &&
+    (opponent.action.phase === 'windup' || opponent.action.phase === 'recovery');
+  const fromFeintBait = fighter.feintBaitTimer > 0;
+  const fromJustBlock = fighter.justBlockCounterTimer > 0;
+  fighter.feintBaitTimer = 0;
+  fighter.justBlockCounterTimer = 0;
+
+  pushComboMove(state, fighter, attackId, spec.shortName);
+
+  // Just-block counter attacks get crisper startup speed!
+  const speedScale = fromJustBlock ? 0.84 : fromFeintBait ? 0.92 : 1.0;
+
+  fighter.action = {
+    attackId,
+    techniqueId: spec.wtScoreId,
+    phase: 'windup',
+    elapsed: 0,
+    totalDuration: (spec.windup + spec.active + spec.recovery) * speedScale,
+    hasEvaluatedHit: false,
+    secondHitEvaluated: false,
+    hasLanded: false,
+    isCounter: oppVulnerable || fromFeintBait || fromJustBlock,
+    fromFeintBait,
+    fromJustBlock,
+    comboIndex: Math.max(0, fighter.comboChain.length - 1),
+  };
+
+  if (fighter.corner === 'chung') {
+    state.lastChungMoveEvent = {
+      id: state.nextId++,
+      moveId: attackId,
+      distanceM: Number(
+        Math.hypot(opponent.x - fighter.x, opponent.z - fighter.z).toFixed(2)
+      ),
+    };
+  }
+
+  state.pendingAudio.push({
+    kind: spec.isTurning ? 'kihap' : 'whoosh',
+  });
+  return true;
 }
 
 function updateFighter(
@@ -530,119 +854,172 @@ function updateFighter(
   dt: number,
   speedMult: number
 ) {
-  fighter.bouncePhase += dt * (fighter.action ? 2.5 : 8.4);
+  fighter.bouncePhase += dt * (fighter.action ? 2.6 : 8.5);
   fighter.hitFlashTimer = Math.max(0, fighter.hitFlashTimer - dt);
   if (fighter.hitFlashTimer <= 0) fighter.hitFlashZone = null;
   fighter.dashCooldown = Math.max(0, fighter.dashCooldown - dt);
   fighter.dashTimer = Math.max(0, fighter.dashTimer - dt);
+  fighter.feintBaitTimer = Math.max(0, fighter.feintBaitTimer - dt);
+  fighter.justBlockCounterTimer = Math.max(0, fighter.justBlockCounterTimer - dt);
 
-  // Decay cut-kick hold timer naturally when not actively throwing cut-kicks
-  if (fighter.action?.techniqueId !== 'cut-kick') {
+  if (fighter.comboResetTimer > 0) {
+    fighter.comboResetTimer = Math.max(0, fighter.comboResetTimer - dt);
+    if (fighter.comboResetTimer <= 0) {
+      fighter.comboChain = [];
+    }
+  }
+
+  if (fighter.action?.attackId !== 'cut-kick') {
     fighter.cutKickHoldTimer = Math.max(0, fighter.cutKickHoldTimer - dt * 0.62);
   }
   fighter.cutKickWarning = fighter.cutKickHoldTimer >= 2.05;
 
-  // Knockdown state
+  // Knockdown / Hitstun lockouts
   if (fighter.knockdown > 0) {
     fighter.knockdown = Math.max(0, fighter.knockdown - dt);
     fighter.vx *= Math.pow(0.06, dt);
     fighter.vz *= Math.pow(0.06, dt);
     fighter.x += fighter.vx * dt;
     fighter.z += fighter.vz * dt;
-    fighter.guard = 'none';
+    fighter.activeBlockZone = null;
     fighter.action = null;
+    fighter.footwork = null;
+    fighter.feint = null;
     return;
   }
 
-  // Hitstun state
   if (fighter.hitstun > 0) {
     fighter.hitstun = Math.max(0, fighter.hitstun - dt);
     fighter.vx *= Math.pow(0.08, dt);
     fighter.vz *= Math.pow(0.08, dt);
     fighter.x += fighter.vx * dt;
     fighter.z += fighter.vz * dt;
-    fighter.guard = 'none';
+    fighter.activeBlockZone = null;
+    fighter.footwork = null;
+    fighter.feint = null;
     return;
   }
 
-  // Always face opponent when neutral
   if (!fighter.action) {
     fighter.facing = opponent.x >= fighter.x ? 1 : -1;
   }
 
-  // Explosive Dash / Clinch-Break (`Space`) — can dash-cancel late recovery too!
-  if (
-    input.dash &&
-    fighter.dashCooldown <= 0 &&
-    fighter.stamina >= 12 &&
-    (!fighter.action || fighter.action.phase === 'recovery')
-  ) {
-    fighter.action = null;
-    fighter.guard = 'none';
-    fighter.stamina = Math.max(0, fighter.stamina - 12);
-    fighter.dashTimer = 0.17;
-    fighter.dashCooldown = 0.85;
+  // Check cancelability of active Footwork / Feint / Attack into follow-ups!
+  const canCancelFootwork =
+    fighter.footwork !== null &&
+    fighter.footwork.elapsed / Math.max(0.01, fighter.footwork.duration) >= 0.42;
+  const canCancelFeint =
+    fighter.feint !== null &&
+    fighter.feint.elapsed / Math.max(0.01, fighter.feint.duration) >= 0.38;
+  const canCancelAttack =
+    fighter.action !== null &&
+    fighter.action.elapsed / Math.max(0.01, fighter.action.totalDuration) >=
+      COMBAT_ATTACKS[fighter.action.attackId].cancelableAfter;
 
-    let dashDir = 0;
-    if (input.moveLeft) dashDir = -1;
-    else if (input.moveRight) dashDir = 1;
-    else if (fighter.clinchTimer > 0.25) {
-      // Clinch break hops briskly backward to reset kicking range
-      dashDir = -fighter.facing;
-    } else {
-      // Quick forward burst step-in
-      dashDir = fighter.facing;
+  const isFree = !fighter.action && !fighter.footwork && !fighter.feint;
+
+  // Dash / Clinch-Break quick cancel (Space) -> maps cleanly into back-slide-1 or forward-slide-1!
+  if (input.dash && fighter.dashCooldown <= 0 && (isFree || canCancelAttack)) {
+    fighter.dashCooldown = 0.65;
+    const fwId: FootworkId =
+      input.moveLeft
+        ? fighter.facing === 1
+          ? 'back-slide-1'
+          : 'forward-slide-1'
+        : input.moveRight
+          ? fighter.facing === 1
+            ? 'forward-slide-1'
+            : 'back-slide-1'
+          : fighter.clinchTimer > 0.25
+            ? 'back-slide-1'
+            : 'forward-slide-1';
+    if (startFootwork(state, fighter, opponent, fwId)) {
+      return;
     }
-
-    fighter.vx = dashDir * 6.4 * speedMult;
-    fighter.passivityTimer = Math.max(0, fighter.passivityTimer - 1.5);
-    pushVfx(state, {
-      kind: 'dust',
-      x: fighter.x,
-      z: fighter.z,
-      yOffset: 0.05,
-      age: 0,
-      maxAge: 0.34,
-      color: 'rgba(226, 232, 240, 0.7)',
-    });
-    state.pendingAudio.push({ kind: 'whoosh' });
   }
 
-  // Active technique timeline advancement
-  if (fighter.action) {
-    const spec = KYORUGI_TECHNIQUES[fighter.action.techniqueId];
-    fighter.action.elapsed += dt;
-    fighter.guard = 'none';
+  // Queued Attack (can cancel out of footwork, feints, or late kick recovery!)
+  if (
+    input.queuedAttack &&
+    (isFree || canCancelFootwork || canCancelFeint || canCancelAttack)
+  ) {
+    if (startAttack(state, fighter, opponent, input.queuedAttack)) {
+      return;
+    }
+  }
 
-    const windupEnd = spec.windup;
-    const activeEnd = spec.windup + spec.active;
+  // Queued Footwork (can cancel out of feints or late kick recovery!)
+  if (input.queuedFootwork && (isFree || canCancelFeint || canCancelAttack)) {
+    if (startFootwork(state, fighter, opponent, input.queuedFootwork)) {
+      return;
+    }
+  }
+
+  // Queued Feint
+  if (input.queuedFeint && (isFree || canCancelFootwork)) {
+    if (startFeint(state, fighter, opponent, input.queuedFeint)) {
+      return;
+    }
+  }
+
+  // Advance Active Footwork motion
+  if (fighter.footwork) {
+    const fw = fighter.footwork;
+    fw.elapsed += dt;
+    const p = Math.min(1, fw.elapsed / Math.max(0.01, fw.duration));
+    // Smooth cubic ease-out for crisp explosive slide!
+    const eased = 1 - Math.pow(1 - p, 3);
+    const prevX = fighter.x;
+    const prevZ = fighter.z;
+    fighter.x = fw.startX + (fw.targetX - fw.startX) * eased;
+    fighter.z = fw.startZ + (fw.targetZ - fw.startZ) * eased;
+    fighter.vx = (fighter.x - prevX) / dt;
+    fighter.vz = (fighter.z - prevZ) / dt;
+    if (p >= 1) {
+      fighter.footwork = null;
+    }
+    return;
+  }
+
+  // Advance Active Feint motion
+  if (fighter.feint) {
+    fighter.feint.elapsed += dt;
+    fighter.vx *= Math.pow(0.06, dt);
+    fighter.vz *= Math.pow(0.06, dt);
+    if (fighter.feint.elapsed >= fighter.feint.duration) {
+      fighter.feint = null;
+    }
+    return;
+  }
+
+  // Advance Active Attack timeline
+  if (fighter.action) {
+    const spec = COMBAT_ATTACKS[fighter.action.attackId];
+    fighter.action.elapsed += dt;
+    fighter.activeBlockZone = null;
+
+    const total = fighter.action.totalDuration;
+    const scale = total / (spec.windup + spec.active + spec.recovery);
+    const windupEnd = spec.windup * scale;
+    const activeEnd = (spec.windup + spec.active) * scale;
+
     if (fighter.action.elapsed < windupEnd) {
       fighter.action.phase = 'windup';
-      fighter.vx = fighter.facing * spec.lungeSpeed * 0.65;
+      fighter.vx = fighter.facing * spec.lungeSpeed * 0.62;
     } else if (fighter.action.elapsed < activeEnd) {
       fighter.action.phase = 'active';
-      fighter.vx = fighter.facing * spec.lungeSpeed * 0.28;
-    } else if (fighter.action.elapsed < fighter.action.totalDuration) {
+      fighter.vx = fighter.facing * spec.lungeSpeed * 0.25;
+    } else if (fighter.action.elapsed < total) {
       if (fighter.action.phase === 'active' && !fighter.action.hasLanded) {
-        // Check rare exhausted whiff fall on high-risk spinning/head kicks
         if (
           state.mode === 'match' &&
           spec.fallRisk > 0.14 &&
           fighter.stamina < 13 &&
-          Math.random() < spec.fallRisk * 0.65
+          Math.random() < spec.fallRisk * 0.6
         ) {
-          fighter.knockdown = 0.9;
+          fighter.knockdown = 0.85;
           fighter.action = null;
-          fighter.vx = fighter.facing * 0.6;
-          pushVfx(state, {
-            kind: 'dust',
-            x: fighter.x,
-            z: fighter.z,
-            yOffset: 0.05,
-            age: 0,
-            maxAge: 0.45,
-            color: 'rgba(248, 250, 252, 0.85)',
-          });
+          fighter.vx = fighter.facing * 0.55;
           return;
         }
       }
@@ -657,112 +1034,76 @@ function updateFighter(
     return;
   }
 
-  // Trigger new queued technique
-  if (input.queuedTechnique) {
-    const spec = KYORUGI_TECHNIQUES[input.queuedTechnique];
-    if (fighter.stamina >= spec.staminaCost) {
-      fighter.stamina = Math.max(0, fighter.stamina - spec.staminaCost);
-      fighter.guard = 'none';
-      fighter.facing = opponent.x >= fighter.x ? 1 : -1;
-      fighter.passivityTimer = 0;
-      fighter.passivityWarning = false;
-
-      if (input.queuedTechnique === 'cut-kick') {
-        fighter.cutKickHoldTimer += 1.45;
+  // 3-Zone Active Blocking (`high` | `mid` | `low`)
+  if (input.blockZone) {
+    if (fighter.activeBlockZone !== input.blockZone) {
+      fighter.activeBlockZone = input.blockZone;
+      fighter.blockStartedAt = state.simTime;
+      if (fighter.corner === 'chung') {
+        state.lastChungMoveEvent = {
+          id: state.nextId++,
+          moveId: `block-${input.blockZone}`,
+          distanceM: Number(
+            Math.hypot(opponent.x - fighter.x, opponent.z - fighter.z).toFixed(2)
+          ),
+        };
       }
-
-      const oppVulnerable =
-        opponent.action !== null &&
-        (opponent.action.phase === 'windup' || opponent.action.phase === 'recovery');
-
-      fighter.action = {
-        techniqueId: input.queuedTechnique,
-        phase: 'windup',
-        elapsed: 0,
-        totalDuration: spec.windup + spec.active + spec.recovery,
-        hasEvaluatedHit: false,
-        hasLanded: false,
-        isCounter: oppVulnerable,
-      };
-
-      state.pendingAudio.push({
-        kind: spec.isTurning ? 'kihap' : 'whoosh',
-      });
-      return;
     }
-  }
-
-  // Guard state (`S`) — smartly checks High if opponent throws a head kick, Body otherwise
-  if (input.guard && fighter.dashTimer <= 0) {
-    const oppSpec = opponent.action
-      ? KYORUGI_TECHNIQUES[opponent.action.techniqueId]
-      : null;
-    fighter.guard = oppSpec?.target === 'head' ? 'high' : 'body';
     fighter.vx *= Math.pow(0.04, dt);
     fighter.vz *= Math.pow(0.04, dt);
-    fighter.stamina = Math.min(fighter.maxStamina, fighter.stamina + dt * 7);
-    fighter.passivityTimer += dt * 0.7;
+    fighter.stamina = Math.min(fighter.maxStamina, fighter.stamina + dt * 8);
+    fighter.passivityTimer += dt * 0.6;
   } else {
-    fighter.guard = 'none';
+    fighter.activeBlockZone = null;
 
-    if (fighter.dashTimer <= 0) {
-      let mx = 0;
-      let mz = 0;
-      if (input.moveLeft) mx -= 1;
-      if (input.moveRight) mx += 1;
-      if (input.moveUp) mz -= 1;
-      if (input.moveDown) mz += 1;
-
-      const mag = Math.hypot(mx, mz);
-      if (mag > 0) {
-        mx /= mag;
-        mz /= mag;
-      }
-
-      const advancing = mx * fighter.facing > 0.1;
-      const moveSpeed = (advancing ? 2.85 : 2.35) * speedMult;
-      const targetVx = mx * moveSpeed;
-      const targetVz = mz * 1.85 * speedMult;
-
-      const accel = Math.min(1, dt * 16);
-      fighter.vx += (targetVx - fighter.vx) * accel;
-      fighter.vz += (targetVz - fighter.vz) * accel;
-
-      // Advancing reduces passivity timer; backing up or stalling increases it
-      if (advancing) {
-        fighter.passivityTimer = Math.max(0, fighter.passivityTimer - dt * 0.85);
-      } else {
-        fighter.passivityTimer += dt * (mx * fighter.facing < -0.1 ? 1.15 : 0.85);
-      }
-    } else {
-      fighter.vx *= Math.pow(0.25, dt);
+    let mx = 0;
+    let mz = 0;
+    if (input.moveLeft) mx -= 1;
+    if (input.moveRight) mx += 1;
+    if (input.moveUp) mz -= 1;
+    if (input.moveDown) mz += 1;
+    const mag = Math.hypot(mx, mz);
+    if (mag > 0) {
+      mx /= mag;
+      mz /= mag;
     }
 
-    // Natural stamina recovery
-    fighter.stamina = Math.min(fighter.maxStamina, fighter.stamina + dt * 15.5);
+    const advancing = mx * fighter.facing > 0.1;
+    const moveSpeed = (advancing ? 2.8 : 2.35) * speedMult;
+    const accel = Math.min(1, dt * 16);
+    fighter.vx += (mx * moveSpeed - fighter.vx) * accel;
+    fighter.vz += (mz * 2.1 * speedMult - fighter.vz) * accel;
+
+    if (advancing) {
+      fighter.passivityTimer = Math.max(0, fighter.passivityTimer - dt * 0.85);
+    } else {
+      fighter.passivityTimer += dt * (mx * fighter.facing < -0.1 ? 1.15 : 0.82);
+    }
+    fighter.stamina = Math.min(fighter.maxStamina, fighter.stamina + dt * 16.5);
   }
 
   fighter.passivityWarning = fighter.passivityTimer >= 4.2;
-
   fighter.x += fighter.vx * dt;
-  fighter.z = Math.max(-1.8, Math.min(1.8, fighter.z + fighter.vz * dt));
+  fighter.z = Math.max(-3.4, Math.min(3.4, fighter.z + fighter.vz * dt));
 }
 
 function resolveSpacingAndClinch(state: SparringSimulationState, dt: number) {
   const dx = state.hong.x - state.chung.x;
   const dz = state.hong.z - state.chung.z;
   const dist = Math.hypot(dx, dz);
-  const minSep = 0.56;
+  const minSep = 0.58;
 
   if (dist < minSep) {
     const nx = dist > 0.001 ? dx / dist : 1;
+    const nz = dist > 0.001 ? dz / dist : 0;
     const overlap = (minSep - dist) * 0.5;
     state.chung.x -= nx * overlap;
+    state.chung.z -= nz * overlap;
     state.hong.x += nx * overlap;
+    state.hong.z += nz * overlap;
     state.chung.clinchTimer += dt;
     state.hong.clinchTimer += dt;
 
-    // Referee breaks prolonged clinch (>2.5s) cleanly with KAL-YEO!
     if (state.mode === 'match' && state.chung.clinchTimer > 2.5) {
       state.chung.clinchTimer = 0;
       state.hong.clinchTimer = 0;
@@ -772,7 +1113,7 @@ function resolveSpacingAndClinch(state: SparringSimulationState, dt: number) {
       state.chung.action = null;
       state.hong.action = null;
       state.kalYeoFreezeTimer = 0.65;
-      setCallout(state, '갈려!', 'KAL-YEO!', 'CLINCH BREAK · RESET', 'neutral', 0.9);
+      setCallout(state, '갈려!', 'KAL-YEO!', 'CLINCH BREAK · RESET', 'neutral', 0.9, '分开！重置距离');
       state.pendingAudio.push({ kind: 'whistle', speakKorean: '갈려' });
     }
   } else {
@@ -788,33 +1129,56 @@ function evaluateStrikeHit(
   rules: KyorugiRulesBridge
 ): PssImpactEvent | null {
   const act = attacker.action;
-  if (!act || act.phase !== 'active' || act.hasEvaluatedHit) return null;
+  if (!act || act.phase !== 'active') return null;
   if (defender.knockdown > 0) return null;
 
-  const spec = KYORUGI_TECHNIQUES[act.techniqueId];
+  const spec = COMBAT_ATTACKS[act.attackId];
+  const isDoubleSecondHit =
+    spec.multiHitCount === 2 &&
+    act.hasEvaluatedHit &&
+    !act.secondHitEvaluated &&
+    act.elapsed >= spec.windup + spec.active * 0.55;
+
+  if (act.hasEvaluatedHit && !isDoubleSecondHit) return null;
+
   const dx = defender.x - attacker.x;
   const dz = defender.z - attacker.z;
   const inFront = dx * attacker.facing > -0.15;
   const dist = Math.hypot(dx, dz);
 
-  if (!inFront || dist > spec.range || Math.abs(dz) > 0.82) {
+  // True 3D lateral tolerance: diagonal angle-cuts genuinely dodge straight kicks!
+  const lateralTolerance = spec.isTurning ? 0.98 : 0.76;
+  if (!inFront || dist > spec.range || Math.abs(dz) > lateralTolerance) {
     return null;
   }
 
-  act.hasEvaluatedHit = true;
+  if (isDoubleSecondHit) {
+    act.secondHitEvaluated = true;
+  } else {
+    act.hasEvaluatedHit = true;
+  }
   act.hasLanded = true;
 
   const closingSpeed = (attacker.vx - defender.vx) * attacker.facing;
-  const jitter = (Math.random() - 0.5) * 7;
-  const { power, sweetSpotRatio, blocked } = computePssStrikePower({
-    spec,
-    distance: dist,
-    closingSpeed,
-    isCounter: act.isCounter,
-    attackerStamina: attacker.stamina,
-    defenderGuard: defender.guard,
-    deterministicJitter: jitter,
-  });
+  const jitter = (Math.random() - 0.5) * 6;
+  const isJustBlockTiming =
+    defender.activeBlockZone !== null &&
+    state.simTime - defender.blockStartedAt <= JUST_BLOCK_WINDOW_SEC;
+
+  const { power, sweetSpotRatio, blocked, justBlocked, wrongZoneBlock } =
+    computePssStrikePower({
+      spec,
+      distance: dist,
+      closingSpeed,
+      isCounter: act.isCounter,
+      fromFeintBait: act.fromFeintBait,
+      fromJustBlock: act.fromJustBlock,
+      comboIndex: act.comboIndex,
+      attackerStamina: attacker.stamina,
+      defenderBlockZone: defender.activeBlockZone,
+      isJustBlockTiming,
+      deterministicJitter: jitter,
+    });
 
   const threshold =
     spec.target === 'head'
@@ -822,10 +1186,16 @@ function evaluateStrikeHit(
       : spec.id === 'punch'
         ? Math.min(state.pssThresholds.body - 8, 52)
         : state.pssThresholds.body;
-  const scored = power >= threshold;
+
+  const scored = !justBlocked && power >= threshold;
   const activeRound = getActiveRound(state.matchState);
   const contactX = defender.x - attacker.facing * 0.14;
-  const contactY = spec.target === 'head' ? 1.54 : 1.12;
+  const contactY =
+    spec.blockZoneRequired === 'high'
+      ? 1.56
+      : spec.blockZoneRequired === 'low'
+        ? 0.92
+        : 1.16;
 
   const event: PssImpactEvent = {
     id: state.nextId++,
@@ -834,8 +1204,11 @@ function evaluateStrikeHit(
     roundClockRemaining: activeRound.timeRemainingSec,
     attacker: attacker.corner,
     defender: defender.corner,
-    techniqueId: spec.id,
+    attackId: spec.id,
+    techniqueId: spec.wtScoreId,
     targetZone: spec.target,
+    requiredBlockZone: spec.blockZoneRequired,
+    defenderBlockZone: defender.activeBlockZone,
     power,
     threshold,
     scored,
@@ -843,29 +1216,132 @@ function evaluateStrikeHit(
     isCounter: act.isCounter,
     isTurning: spec.isTurning,
     blocked,
+    justBlocked,
+    wrongZoneBlock,
+    fromFeint: act.fromFeintBait,
+    comboCount: attacker.comboChain.length,
     contactX,
     contactY,
+    contactZ: defender.z,
     sweetSpotRatio,
   };
 
   state.lastImpact = event;
-  defender.hitFlashTimer = 0.24;
+
+  // Record Defender 3-Zone Block telemetry (for Replay Analysis & Blocking Drills!)
+  if (defender.activeBlockZone !== null) {
+    if (justBlocked) {
+      defender.justBlockCounterTimer = 1.05;
+      defender.stamina = Math.min(defender.maxStamina, defender.stamina + 14);
+      state.hitStopTimer = 0.06;
+      state.pendingAudio.push({
+        kind: 'block-parry',
+        blockZone: defender.activeBlockZone,
+        perfectBlock: true,
+      });
+      pushVfx(state, {
+        kind: 'parry',
+        x: contactX,
+        z: defender.z,
+        yOffset: contactY,
+        age: 0,
+        maxAge: 0.4,
+        color: '#FFD466',
+        scale: 1.25,
+      });
+      pushVfx(state, {
+        kind: 'popup',
+        x: contactX,
+        z: defender.z,
+        yOffset: contactY + 0.34,
+        age: 0,
+        maxAge: 0.95,
+        color: '#FFD466',
+        text: 'JUST BLOCK!',
+        subtext: 'COUNTER READY',
+      });
+      if (defender.corner === 'chung') {
+        state.lastChungBlockEvent = {
+          id: state.nextId++,
+          zone: defender.activeBlockZone,
+          outcome: 'just-block',
+          attackId: spec.id,
+        };
+        recordTimelineEvent(state, {
+          corner: 'chung',
+          type: 'just-block',
+          moveId: `block-${defender.activeBlockZone}`,
+          blockZone: defender.activeBlockZone,
+          label: {
+            zh: `完美格挡！(${defender.activeBlockZone.toUpperCase()})`,
+            en: `JUST BLOCK! (${defender.activeBlockZone.toUpperCase()})`,
+            ko: `저스트 블록! (${defender.activeBlockZone.toUpperCase()})`,
+          },
+        });
+      }
+      return event;
+    } else if (blocked) {
+      state.pendingAudio.push({
+        kind: 'block-parry',
+        blockZone: defender.activeBlockZone,
+        perfectBlock: false,
+      });
+      if (defender.corner === 'chung') {
+        state.lastChungBlockEvent = {
+          id: state.nextId++,
+          zone: defender.activeBlockZone,
+          outcome: 'block-success',
+          attackId: spec.id,
+        };
+        recordTimelineEvent(state, {
+          corner: 'chung',
+          type: 'block-success',
+          moveId: `block-${defender.activeBlockZone}`,
+          blockZone: defender.activeBlockZone,
+          label: {
+            zh: `格挡成功 (${defender.activeBlockZone.toUpperCase()})`,
+            en: `Clean Block (${defender.activeBlockZone.toUpperCase()})`,
+            ko: `막기 성공 (${defender.activeBlockZone.toUpperCase()})`,
+          },
+        });
+      }
+    } else if (wrongZoneBlock && defender.corner === 'chung') {
+      state.lastChungBlockEvent = {
+        id: state.nextId++,
+        zone: defender.activeBlockZone,
+        outcome: 'wrong-zone',
+        attackId: spec.id,
+      };
+      recordTimelineEvent(state, {
+        corner: 'chung',
+        type: 'block-wrong-zone',
+        moveId: `block-${defender.activeBlockZone}`,
+        blockZone: defender.activeBlockZone,
+        label: {
+          zh: `格挡分区错误 (需 ${spec.blockZoneRequired.toUpperCase()})`,
+          en: `Wrong Block Zone (needed ${spec.blockZoneRequired.toUpperCase()})`,
+          ko: `막기 구역 오류 (${spec.blockZoneRequired.toUpperCase()} 필요)`,
+        },
+      });
+    }
+  }
+
+  defender.hitFlashTimer = 0.26;
   defender.hitFlashZone = spec.target;
 
   if (scored) {
-    // Official Olympic PSS Scoring Impact!
-    state.hitStopTimer = spec.isTurning ? 0.085 : spec.points >= 3 ? 0.068 : 0.048;
-    state.screenShake = spec.isTurning ? 1.2 : spec.points >= 3 ? 0.85 : 0.5;
+    state.hitStopTimer = spec.isTurning ? 0.08 : spec.points >= 3 ? 0.065 : 0.045;
+    state.screenShake = spec.isTurning ? 1.15 : spec.points >= 3 ? 0.8 : 0.48;
     defender.hitstun = Math.max(defender.hitstun, spec.hitstun);
-    defender.vx = attacker.facing * (spec.pushback * 3.1);
+    defender.vx = attacker.facing * (spec.pushback * 2.9);
     defender.action = null;
 
     if (state.mode === 'match') {
       state.matchState = rules.recordScore(
         state.matchState,
         attacker.corner,
-        spec.id,
-        `${spec.romanization} (${spec.points}pt)`
+        spec.wtScoreId,
+        `${spec.romanization} (+${spec.points})`
       );
     } else if (attacker.corner === 'chung') {
       state.trainingHits += 1;
@@ -875,12 +1351,27 @@ function evaluateStrikeHit(
     if (attacker.corner === 'chung') {
       state.chungTotalScored += spec.points;
       if (spec.isTurning) state.chungSpinningLanded += 1;
-      state.lastChungScoredTech = { id: state.nextId++, techniqueId: spec.id };
+      state.lastChungScoredTech = {
+        id: state.nextId++,
+        attackId: spec.id,
+        techniqueId: spec.wtScoreId,
+      };
+
+      recordTimelineEvent(state, {
+        corner: 'chung',
+        type: act.isCounter ? 'counter-timing' : 'pss-hit',
+        moveId: spec.id,
+        points: spec.points,
+        label: {
+          zh: `+${spec.points} ${spec.shortName.zh}${act.isCounter ? ' (迎击!)' : ''}`,
+          en: `+${spec.points} ${spec.shortName.en}${act.isCounter ? ' (COUNTER!)' : ''}`,
+          ko: `+${spec.points} ${spec.shortName.ko}${act.isCounter ? ' (카운터!)' : ''}`,
+        },
+      });
     }
 
-    // Spectacular VFX: PSS Ring + Sparks + Floating Score Popup
     const cornerHex = attacker.corner === 'chung' ? '#38BDF8' : '#FF5A67';
-    const goldOrCorner = spec.points >= 4 ? '#F0B93A' : cornerHex;
+    const goldOrCorner = spec.points >= 4 || act.fromJustBlock ? '#F0B93A' : cornerHex;
 
     pushVfx(state, {
       kind: 'pss-ring',
@@ -919,13 +1410,18 @@ function evaluateStrikeHit(
             : spec.points === 3
               ? '+3 HEAD!'
               : `+${spec.points}`,
-      subtext: act.isCounter ? 'COUNTER · PSS HIT' : spec.shortLabel.toUpperCase(),
+      subtext: act.fromJustBlock
+        ? 'JUST-BLOCK COUNTER!'
+        : act.fromFeintBait
+          ? 'FEINT COUNTER!'
+          : act.isCounter
+            ? 'TIMING COUNTER'
+            : spec.shortName.en.toUpperCase(),
     });
 
     state.pendingAudio.push({ kind: 'hogu-thud' });
     state.pendingAudio.push({ kind: 'pss-score', points: spec.points });
 
-    // Heavy counter knockdown check (power >= 86 + low defender stamina)
     if (
       state.mode === 'match' &&
       spec.isTurning &&
@@ -942,11 +1438,8 @@ function evaluateStrikeHit(
       );
     }
   } else {
-    // Contact registered below calibrated Olympic PSS threshold
-    defender.vx = attacker.facing * (spec.pushback * 1.15);
-    if (!blocked) {
-      defender.hitstun = Math.max(defender.hitstun, 0.08);
-    }
+    defender.vx = attacker.facing * (spec.pushback * 1.05);
+    if (!blocked) defender.hitstun = Math.max(defender.hitstun, 0.08);
 
     pushVfx(state, {
       kind: 'spark',
@@ -973,7 +1466,6 @@ function evaluateStrikeHit(
 
     state.pendingAudio.push({ kind: 'hogu-thud' });
 
-    // Flag exciting IVR Reviewable Close Call on near-threshold Head Kick or Turning Kick!
     if (
       state.mode === 'match' &&
       attacker.corner === 'chung' &&
@@ -982,7 +1474,7 @@ function evaluateStrikeHit(
       power >= threshold - 12
     ) {
       const willOverturn = power >= threshold - 6 || Math.random() < 0.62;
-      const clip = state.replayBuffer.slice(-32);
+      const clip = state.replayFrames.slice(-36);
       state.reviewableIncident = {
         id: state.nextId++,
         kind: spec.target === 'head' ? 'head-kick-review' : 'turning-bonus-review',
@@ -990,23 +1482,34 @@ function evaluateStrikeHit(
         roundNumber: activeRound.roundNumber,
         roundClock: activeRound.timeRemainingSec,
         challengerBenefitCorner: 'chung',
-        summary: `Close ${spec.romanization} (${power}/${threshold} PSS)`,
-        technicalClaim:
-          spec.target === 'head'
-            ? `Headgear contact grazed sensor (${spec.points} pts claimed)`
-            : `Full turning hip rotation & Hogu impact (${spec.points} pts claimed)`,
+        summary: {
+          zh: `争议 ${spec.name.zh} (${power}/${threshold} PSS)`,
+          en: `Close ${spec.romanization} (${power}/${threshold} PSS)`,
+          ko: `근접 ${spec.hangul} (${power}/${threshold} PSS)`,
+        },
+        technicalClaim: {
+          zh: `申诉确认${spec.target === 'head' ? '电子护头' : '转身电子护具'}有效击中 (${spec.points}分)`,
+          en: `Claiming clean ${spec.target === 'head' ? 'Headgear' : 'Turning Hogu'} contact (${spec.points} pts)`,
+          ko: `${spec.target === 'head' ? '헤드기어' : '회전 호구'} 유효 타격 확인 요청 (${spec.points}점)`,
+        },
         willOverturn,
         verdictDetail: willOverturn
-          ? `Slow-motion angle confirms clean valid foot contact on ${
-              spec.target === 'head' ? 'Headgear' : 'Hogu'
-            } sensor. +${spec.points} pts awarded to Chung!`
-          : `Slow-motion confirms forearm guard absorbed the strike below valid PSS contact standard. Original non-score stands.`,
+          ? {
+              zh: `3D慢镜确认脚背清晰擦中电子感应区，改判青方得 +${spec.points} 分并保留申诉卡！`,
+              en: `Slow-motion 3D angle confirms valid sensor contact. +${spec.points} pts awarded to Chung; IVR card retained!`,
+              ko: `3D 슬로모션 판독 결과 유효 타격 확인. 청 +${spec.points}점 인정 및 IVR 카드 유지!`,
+            }
+          : {
+              zh: `慢镜确认格挡护臂吸收了冲击未达门槛，维持原判并扣除申诉卡。`,
+              en: `Replay confirms guard absorbed force below PSS threshold. Original non-score stands; IVR card forfeited.`,
+              ko: `판독 결과 가드에 막혀 PSS 기준 미달. 원심 유지 및 IVR 카드 회수.`,
+            },
         pointsToAward: {
           corner: 'chung',
-          techniqueId: spec.id,
+          techniqueId: spec.wtScoreId,
           points: spec.points,
         },
-        frames: clip.length > 0 ? clip : [buildCurrentFrameSnapshot(state)],
+        frames: clip.length > 0 ? clip : [buildCurrentFrame3D(state)],
         telemetry: {
           sensorPeak: willOverturn ? Math.max(threshold, power + 4) : power,
           sensorThreshold: threshold,
@@ -1028,14 +1531,10 @@ function enforceWtRefereeRules(
   _dt: number,
   rules: KyorugiRulesBridge
 ) {
-  const fighters: FighterState[] = [state.chung, state.hong];
-
-  for (const f of fighters) {
-    // 1. Boundary Line Violation (> 8m × 8m octagonal outer boundary)
+  for (const f of [state.chung, state.hong]) {
     const bDist = computeOctagonDistance(f.x, f.z);
     if (bDist >= OUT_OF_BOUNDS_LIMIT) {
       const overshootCm = Math.round((OCTAGON_BOUNDARY_RADIUS - bDist) * 100);
-      // Capture boundary IVR opportunity if Chung gets penalized on a close foot-line step
       if (f.corner === 'chung' && state.matchState.ivrRemaining.chung > 0) {
         const willOverturn = Math.abs(overshootCm) <= 12 && Math.random() < 0.55;
         state.reviewableIncident = {
@@ -1045,17 +1544,33 @@ function enforceWtRefereeRules(
           roundNumber: state.matchState.currentRound,
           roundClock: getActiveRound(state.matchState).timeRemainingSec,
           challengerBenefitCorner: 'chung',
-          summary: 'Boundary Line Crossing Review (Out of Bounds)',
-          technicalClaim: 'Chung coach appeals: rear heel remained touching red boundary line',
+          summary: {
+            zh: '出界红线踩线复核',
+            en: 'Boundary Line Crossing Review',
+            ko: '경기장 경계선 이탈 판독',
+          },
+          technicalClaim: {
+            zh: '青方教练申诉：后脚跟仍留在8m×8m边界线内',
+            en: 'Chung coach appeals: rear heel remained touching red boundary line',
+            ko: '청 코치 항의: 뒷발이 경계선에 걸쳐 있음',
+          },
           willOverturn,
           verdictDetail: willOverturn
-            ? 'Laser line-check shows trailing foot remained on boundary line before Kal-yeo. Gam-jeom cancelled!'
-            : 'Laser line-check confirms both feet fully crossed the 8m × 8m boundary line. Gam-jeom upheld.',
+            ? {
+                zh: '3D边界激光确认后脚未完全出线，撤销感点并保留申诉卡！',
+                en: '3D laser line-check confirms heel touched line. Gam-jeom cancelled!',
+                ko: '3D 라인 판독 결과 경계선 접촉 확인. 감점 취소!',
+              }
+            : {
+                zh: '3D边界激光确认双脚已完全越过边界线，维持感点原判。',
+                en: '3D laser confirms both feet exited boundary. Gam-jeom upheld.',
+                ko: '양발 완전 이탈 확인. 감점 원심 유지.',
+              },
           reverseGamJeom: { penalizedCorner: 'chung' },
           frames:
-            state.replayBuffer.length > 0
-              ? state.replayBuffer.slice(-30)
-              : [buildCurrentFrameSnapshot(state)],
+            state.replayFrames.length > 0
+              ? state.replayFrames.slice(-32)
+              : [buildCurrentFrame3D(state)],
           telemetry: {
             sensorPeak: 0,
             sensorThreshold: state.pssThresholds.body,
@@ -1076,7 +1591,6 @@ function enforceWtRefereeRules(
       return;
     }
 
-    // 2. Cut-Kick Leg-Check / Lifting Leg > 3 seconds
     if (f.cutKickHoldTimer >= 3.15) {
       f.cutKickHoldTimer = 0;
       f.cutKickWarning = false;
@@ -1090,7 +1604,6 @@ function enforceWtRefereeRules(
       return;
     }
 
-    // 3. Passivity / Avoiding Combat (> 6.5s)
     if (f.passivityTimer >= 6.5) {
       f.passivityTimer = 0;
       f.passivityWarning = false;
@@ -1124,6 +1637,17 @@ function awardGamJeomWithCallout(
   const oppCorner: Corner = penalizedCorner === 'chung' ? 'hong' : 'chung';
   const targetF = penalizedCorner === 'chung' ? state.chung : state.hong;
 
+  recordTimelineEvent(state, {
+    corner: penalizedCorner,
+    type: 'gam-jeom',
+    points: 1,
+    label: {
+      zh: `感点 Gam-jeom (${penalizedCorner === 'chung' ? '青' : '红'})：${label}`,
+      en: `Gam-jeom on ${penalizedCorner.toUpperCase()}: ${label}`,
+      ko: `감점 (${penalizedCorner === 'chung' ? '청' : '홍'}): ${label}`,
+    },
+  });
+
   pushVfx(state, {
     kind: 'popup',
     x: targetF.x,
@@ -1133,7 +1657,7 @@ function awardGamJeomWithCallout(
     maxAge: 1.15,
     color: '#F59E0B',
     text: 'GAM-JEOM!',
-    subtext: `+1 PT ${oppCorner.toUpperCase()} · ${label.toUpperCase()}`,
+    subtext: `+1 PT ${oppCorner.toUpperCase()}`,
   });
 
   state.pendingAudio.push({ kind: 'gamjeom', speakKorean: '감점' });
@@ -1146,13 +1670,14 @@ function awardGamJeomWithCallout(
       `GAM-JEOM · ${penalizedCorner.toUpperCase()}`,
       `${label} (+1pt to ${oppCorner.toUpperCase()})`,
       'penalty',
-      1.35
+      1.35,
+      `感点判罚！对手得 +1 分`
     );
   }
 }
 
 function clampInsideTrainingMat(f: FighterState) {
-  const limit = 3.72;
+  const limit = 3.68;
   const dist = computeOctagonDistance(f.x, f.z);
   if (dist > limit) {
     const scale = limit / dist;
@@ -1163,38 +1688,19 @@ function clampInsideTrainingMat(f: FighterState) {
   }
 }
 
-export function buildCurrentFrameSnapshot(
-  state: SparringSimulationState
-): ReplayFrameSnapshot {
-  return {
-    simTime: state.simTime,
-    roundClock: getActiveRound(state.matchState).timeRemainingSec,
-    chung: snapshotFighter(state.chung),
-    hong: snapshotFighter(state.hong),
-    boundaryDistChung: computeOctagonDistance(state.chung.x, state.chung.z),
-    boundaryDistHong: computeOctagonDistance(state.hong.x, state.hong.z),
-  };
-}
-
-/**
- * Builds an on-demand IVR reviewable incident if the player clicks their IVR Card
- * even without a pre-flagged borderline event (reviews the most recent exchange!).
- */
 export function buildOnDemandIvrIncident(
   state: SparringSimulationState
 ): ReviewableIncident {
-  if (state.reviewableIncident) {
-    return state.reviewableIncident;
-  }
+  if (state.reviewableIncident) return state.reviewableIncident;
   const activeRound = getActiveRound(state.matchState);
   const last = state.lastImpact;
   const clip =
-    state.replayBuffer.length > 0
-      ? state.replayBuffer.slice(-30)
-      : [buildCurrentFrameSnapshot(state)];
+    state.replayFrames.length > 0
+      ? state.replayFrames.slice(-34)
+      : [buildCurrentFrame3D(state)];
 
   if (last && last.attacker === 'chung' && !last.scored) {
-    const spec = KYORUGI_TECHNIQUES[last.techniqueId];
+    const spec = COMBAT_ATTACKS[last.attackId];
     const willOverturn = last.power >= last.threshold - 7;
     return {
       id: state.nextId++,
@@ -1203,15 +1709,31 @@ export function buildOnDemandIvrIncident(
       roundNumber: activeRound.roundNumber,
       roundClock: activeRound.timeRemainingSec,
       challengerBenefitCorner: 'chung',
-      summary: `Coach Appeal: ${spec.romanization} Contact Check`,
-      technicalClaim: `Reviewing ${spec.shortLabel} (${last.power}/${last.threshold} PSS)`,
+      summary: {
+        zh: `录像申诉：${spec.name.zh} 击中复核`,
+        en: `Coach Appeal: ${spec.romanization} Contact Check`,
+        ko: `비디오 판독: ${spec.hangul} 타격 확인`,
+      },
+      technicalClaim: {
+        zh: `复核 ${spec.shortName.zh} (${last.power}/${last.threshold} PSS)`,
+        en: `Reviewing ${spec.shortName.en} (${last.power}/${last.threshold} PSS)`,
+        ko: `${spec.hangul} 확인 (${last.power}/${last.threshold} PSS)`,
+      },
       willOverturn,
       verdictDetail: willOverturn
-        ? `Video jury confirmed clean scoring contact on ${spec.target === 'head' ? 'headgear' : 'Hogu'}. +${spec.points} pts awarded to Chung!`
-        : `Video jury confirmed strike impact (${last.power}) did not meet Olympic threshold (${last.threshold}).`,
+        ? {
+            zh: `视频裁判团确认有效得分部位击中，改判青方 +${spec.points} 分并保留申诉卡！`,
+            en: `Video jury confirms valid scoring contact. +${spec.points} pts awarded to Chung!`,
+            ko: `비디오 판독단 유효 타격 확인. 청 +${spec.points}점 인정!`,
+          }
+        : {
+            zh: `视频裁判团确认力度 (${last.power}) 未达奥运门槛 (${last.threshold})，申诉驳回。`,
+            en: `Video jury confirms impact (${last.power}) below Olympic threshold (${last.threshold}).`,
+            ko: `충격량(${last.power})이 기준(${last.threshold}) 미달로 기각.`,
+          },
       pointsToAward: {
         corner: 'chung',
-        techniqueId: spec.id,
+        techniqueId: spec.wtScoreId,
         points: spec.points,
       },
       frames: clip,
@@ -1226,7 +1748,6 @@ export function buildOnDemandIvrIncident(
     };
   }
 
-  // Fallback: review opponent's recent boundary foot position / possible Gam-jeom
   const hongDist = computeOctagonDistance(state.hong.x, state.hong.z);
   const hongCloseToLine = hongDist > 3.35;
   return {
@@ -1236,12 +1757,28 @@ export function buildOnDemandIvrIncident(
     roundNumber: activeRound.roundNumber,
     roundClock: activeRound.timeRemainingSec,
     challengerBenefitCorner: 'chung',
-    summary: 'Coach Appeal: Hong Boundary & Stalling Review',
-    technicalClaim: 'Requesting Gam-jeom review on Hong footwork near red warning zone',
+    summary: {
+      zh: '录像申诉：红方边界线踩线复核',
+      en: 'Coach Appeal: Hong Boundary & Stalling Review',
+      ko: '비디오 판독: 홍 경계선 이탈 확인',
+    },
+    technicalClaim: {
+      zh: '请求视频复核红方在红区边缘是否出界犯规',
+      en: 'Requesting Gam-jeom review on Hong footwork near boundary line',
+      ko: '홍 선수의 빨간 경계선 이탈 여부 판독 요청',
+    },
     willOverturn: hongCloseToLine,
     verdictDetail: hongCloseToLine
-      ? 'Slow-motion replay confirms Hong stepped over the red boundary while evading. Gam-jeom awarded (+1pt Chung)!'
-      : 'Replay confirms Hong remained cleanly inside the 8m × 8m octagon boundary. Appeal rejected.',
+      ? {
+          zh: '3D慢镜确认红方后撤踩出边界线，补判红方感点（青方 +1 分）！',
+          en: '3D replay confirms Hong stepped out while evading. Gam-jeom awarded (+1pt Chung)!',
+          ko: '3D 판독 결과 홍 이탈 확인. 감점 부여(청 +1점)!',
+        }
+      : {
+          zh: '3D慢镜确认红方始终位于8m×8m八角台内，申诉驳回。',
+          en: '3D replay confirms Hong remained cleanly inside the 8m×8m octagon.',
+          ko: '홍 선수가 경기장 내에 머무름 확인. 항의 기각.',
+        },
     frames: clip,
     telemetry: {
       sensorPeak: state.lastImpact?.power ?? 0,
@@ -1249,5 +1786,54 @@ export function buildOnDemandIvrIncident(
       footLineDistanceCm: Math.round((OCTAGON_BOUNDARY_RADIUS - hongDist) * 100),
       contactConfirmed: false,
     },
+  };
+}
+
+/**
+ * Packages a finished match into a complete 3D MatchReplayRecording with
+ * automated TacticalAnalysisSummary for `useDojangStore.saveMatchReplay`.
+ */
+export function buildMatchReplayRecording(
+  state: SparringSimulationState,
+  opponentName: string,
+  opponentTier: string
+): MatchReplayRecording {
+  const frames =
+    state.replayFrames.length > 0
+      ? state.replayFrames
+      : [buildCurrentFrame3D(state)];
+  const events = [...state.replayEvents];
+  const analysis = analyzeMatchReplay(frames, events);
+  const lastRound = getActiveRound(state.matchState);
+  const totalChungScore = state.matchState.rounds.reduce(
+    (s, r) => s + r.chung.score,
+    0
+  );
+  const totalHongScore = state.matchState.rounds.reduce(
+    (s, r) => s + r.hong.score,
+    0
+  );
+
+  return {
+    id: `replay-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    title: {
+      zh: `实战录像 · vs ${opponentName} (${state.matchState.roundsWon.chung}-${state.matchState.roundsWon.hong})`,
+      en: `Match Replay · vs ${opponentName} (${state.matchState.roundsWon.chung}-${state.matchState.roundsWon.hong})`,
+      ko: `경기 리플레이 · vs ${opponentName} (${state.matchState.roundsWon.chung}-${state.matchState.roundsWon.hong})`,
+    },
+    createdAt: new Date().toISOString(),
+    weightClassId: state.weightClassId,
+    opponentName,
+    opponentTier,
+    winner: state.matchState.winner,
+    winReason: state.matchState.winReason ?? lastRound.winReason,
+    finalScore: { chung: totalChungScore, hong: totalHongScore },
+    roundsWon: { ...state.matchState.roundsWon },
+    durationSec: Number(
+      (frames[frames.length - 1]?.timeSec ?? state.simTime).toFixed(2)
+    ),
+    frames,
+    events,
+    analysis,
   };
 }

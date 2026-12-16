@@ -1,106 +1,151 @@
-import type { Corner, KyorugiTechniqueId } from '../../types/taekwondo';
+import type {
+  BlockMoveId,
+  BlockZone,
+  CombatAttackId,
+  CombatMoveId,
+  Corner,
+  DistanceZone,
+  FeintId,
+  FootworkId,
+  KyorugiTechniqueId,
+  LocalizedText,
+  MatchReplayRecording,
+  ReplayFrame3D,
+  ReplayTimelineEvent,
+} from '../../types/taekwondo';
 
 export type CombatCorner = Corner;
-
 export type CombatTechniqueId = KyorugiTechniqueId;
-
 export type TargetZone = 'body' | 'head';
-
-export type GuardState = 'none' | 'body' | 'high';
-
 export type ActionPhase = 'windup' | 'active' | 'recovery';
-
 export type AiArchetypeId = 'novice' | 'counter' | 'tactician' | 'olympian';
+export type TrainingPartnerMode = 'passive' | 'guard' | 'spar' | 'drill-attacker';
 
-export type TrainingPartnerMode = 'passive' | 'guard' | 'spar';
+export type {
+  BlockMoveId,
+  BlockZone,
+  CombatAttackId,
+  CombatMoveId,
+  DistanceZone,
+  FeintId,
+  FootworkId,
+  MatchReplayRecording,
+  ReplayFrame3D,
+  ReplayTimelineEvent,
+};
 
-export type DistanceZone = 'clinch' | 'punch' | 'sweet-spot' | 'cut-kick' | 'out-of-range';
-
-export interface TechniqueSpec {
-  id: CombatTechniqueId;
+export interface CombatAttackSpec {
+  id: CombatAttackId;
+  /** Official WT scoring category mapped into kyorugiRulesEngine */
+  wtScoreId: KyorugiTechniqueId;
   hotkey: string;
   hangul: string;
   romanization: string;
-  english: string;
-  shortLabel: string;
+  name: LocalizedText;
+  shortName: LocalizedText;
   points: 1 | 2 | 3 | 4 | 5;
+  /** Double Roundhouse lands two 2pt kicks in sequence */
+  multiHitCount?: number;
   target: TargetZone;
+  /** Which 3-zone block stops this strike cleanly */
+  blockZoneRequired: BlockZone;
   isTurning: boolean;
-  /** Maximum effective reach in meters */
   range: number;
-  /** Minimum optimal distance (closer than this jams power) */
   minOptimalRange: number;
-  /** Peak power sweet spot distance in meters */
   sweetSpotRange: number;
-  /** Seconds before hit window opens */
   windup: number;
-  /** Seconds hit window stays active */
   active: number;
-  /** Seconds recovery after active window */
   recovery: number;
-  /** Stamina cost */
+  /** Normalized progress (0..1) when attack can cancel into follow-up kick/footwork */
+  cancelableAfter: number;
   staminaCost: number;
-  /** Base PSS impact power (0-100 scale) */
   basePower: number;
-  /** Horizontal knockback impulse (m/s) */
   pushback: number;
-  /** Forward lunge velocity during windup/active (m/s) */
   lungeSpeed: number;
-  /** Hitstun inflicted on clean hit (s) */
   hitstun: number;
-  /** Risk of falling if countered or exhausted during whiff (0..1) */
   fallRisk: number;
-  /** Accent color for VFX trails & UI badge */
   accentColor: string;
-  /** Tactical tooltip */
-  tacticalNote: string;
+  tacticalNote: LocalizedText;
+}
+
+export interface ActiveFootworkState {
+  id: FootworkId;
+  elapsed: number;
+  duration: number;
+  startX: number;
+  startZ: number;
+  targetX: number;
+  targetZ: number;
+  lateralSign: 1 | -1;
+}
+
+export interface ActiveFeintState {
+  id: FeintId;
+  elapsed: number;
+  duration: number;
 }
 
 export interface FighterAction {
-  techniqueId: CombatTechniqueId;
+  attackId: CombatAttackId;
+  /** Legacy WT technique id alias */
+  techniqueId: KyorugiTechniqueId;
   phase: ActionPhase;
   elapsed: number;
   totalDuration: number;
   hasEvaluatedHit: boolean;
+  secondHitEvaluated?: boolean;
   hasLanded: boolean;
   isCounter: boolean;
+  fromFeintBait: boolean;
+  fromJustBlock: boolean;
+  comboIndex: number;
 }
 
 export interface FighterState {
   corner: CombatCorner;
-  /** Position in meters along primary arena axis (-4.4 .. +4.4, contest octagon boundary at ±4.0m) */
+  /** Position in meters along primary axis (-4.4 .. +4.4) */
   x: number;
-  /** Lateral depth offset in meters (-2.2 .. +2.2) */
+  /** Lateral depth position in meters (-4.4 .. +4.4) — true 2D floor inside 8m×8m octagon */
   z: number;
   vx: number;
   vz: number;
-  /** 1 = facing right (+x), -1 = facing left (-x) */
   facing: 1 | -1;
+  stanceSide: 'left' | 'right';
   stamina: number;
   maxStamina: number;
-  guard: GuardState;
+  /** Active 3-zone block ('high' | 'mid' | 'low' | null) */
+  activeBlockZone: BlockZone | null;
+  /** Timestamp (simTime) when current block started — used for Just-Block parry window */
+  blockStartedAt: number;
+  /** Seconds remaining in instant counter-attack boost after a Just Block */
+  justBlockCounterTimer: number;
+  /** Active footwork impulse (9 tactical footwork patterns) */
+  footwork: ActiveFootworkState | null;
+  /** Active feint animation (3 feint patterns) */
+  feint: ActiveFeintState | null;
+  /** Seconds remaining where follow-up strike gets Timing Counter bonus from a feint */
+  feintBaitTimer: number;
+  lastFeintId: FeintId | null;
+  /** Active attack timeline */
   action: FighterAction | null;
+  /** Live cancelable combo chain tracking */
+  comboChain: CombatMoveId[];
+  comboResetTimer: number;
   hitstun: number;
   knockdown: number;
-  /** Seconds in tight chest-to-chest clinch */
   clinchTimer: number;
-  /** Seconds without advancing or executing an attack (WT passivity enforcement) */
   passivityTimer: number;
-  /** Warning flag when passivity >= 4.2s */
   passivityWarning: boolean;
-  /** Cumulative recent cut-kick holding/spam timer (>3.0s triggers Gam-jeom) */
   cutKickHoldTimer: number;
   cutKickWarning: boolean;
-  /** Dash / clinch-break state */
   dashTimer: number;
   dashCooldown: number;
-  /** Hit flash visual timer */
   hitFlashTimer: number;
   hitFlashZone: TargetZone | null;
-  /** Ambient bounce phase (radians) */
   bouncePhase: number;
-  /** Belt color hex for visual flair */
   beltColor: string;
+  beltStripeColor?: string;
+  danBars?: number;
 }
 
 export interface PlayerInputState {
@@ -108,9 +153,16 @@ export interface PlayerInputState {
   moveRight: boolean;
   moveUp: boolean;
   moveDown: boolean;
-  guard: boolean;
+  /** Held block zone (High / Mid / Low) */
+  blockZone: BlockZone | null;
+  /** Optional quick dash / clinch break */
   dash: boolean;
-  queuedTechnique: CombatTechniqueId | null;
+  /** Queued one-shot attack (all 9 strikes + legacy KyorugiTechniqueId mapped cleanly) */
+  queuedAttack: CombatAttackId | null;
+  /** Queued one-shot tactical footwork */
+  queuedFootwork: FootworkId | null;
+  /** Queued one-shot feint */
+  queuedFeint: FeintId | null;
 }
 
 export interface PssImpactEvent {
@@ -120,8 +172,11 @@ export interface PssImpactEvent {
   roundClockRemaining: number;
   attacker: CombatCorner;
   defender: CombatCorner;
-  techniqueId: CombatTechniqueId;
+  attackId: CombatAttackId;
+  techniqueId: KyorugiTechniqueId;
   targetZone: TargetZone;
+  requiredBlockZone: BlockZone;
+  defenderBlockZone: BlockZone | null;
   power: number;
   threshold: number;
   scored: boolean;
@@ -129,14 +184,19 @@ export interface PssImpactEvent {
   isCounter: boolean;
   isTurning: boolean;
   blocked: boolean;
+  justBlocked: boolean;
+  wrongZoneBlock: boolean;
+  fromFeint: boolean;
+  comboCount: number;
   contactX: number;
   contactY: number;
+  contactZ: number;
   sweetSpotRatio: number;
 }
 
 export interface CombatVfx {
   id: number;
-  kind: 'spark' | 'pss-ring' | 'popup' | 'dust' | 'arc';
+  kind: 'spark' | 'pss-ring' | 'popup' | 'dust' | 'parry' | 'arc';
   x: number;
   z: number;
   yOffset: number;
@@ -155,40 +215,24 @@ export interface RefereeCallout {
   korean: string;
   roman: string;
   english: string;
+  chinese?: string;
   tone: 'neutral' | 'chung' | 'hong' | 'penalty' | 'gold';
   timer: number;
   duration: number;
 }
 
-export interface ReplayFighterSnapshot {
-  x: number;
-  z: number;
-  facing: 1 | -1;
-  guard: GuardState;
-  techniqueId: CombatTechniqueId | null;
-  actionPhase: ActionPhase | null;
-  actionProgress: number;
-  hitstun: number;
-  knockdown: number;
-  bouncePhase: number;
-  hitFlashTimer: number;
-  hitFlashZone: TargetZone | null;
-}
-
-export interface ReplayFrameSnapshot {
-  simTime: number;
-  roundClock: number;
-  chung: ReplayFighterSnapshot;
-  hong: ReplayFighterSnapshot;
+export interface IvrFrameClipEntry {
+  frame: ReplayFrame3D;
   contactEvent?: {
     attacker: CombatCorner;
-    techniqueId: CombatTechniqueId;
+    attackId: CombatAttackId;
     power: number;
     threshold: number;
     scored: boolean;
     targetZone: TargetZone;
     x: number;
     yOffset: number;
+    z: number;
   };
   boundaryDistChung: number;
   boundaryDistHong: number;
@@ -207,25 +251,19 @@ export interface ReviewableIncident {
   roundNumber: number;
   roundClock: number;
   challengerBenefitCorner: CombatCorner;
-  summary: string;
-  technicalClaim: string;
-  /** Whether the telemetry confirms the challenger's appeal should succeed */
+  summary: LocalizedText;
+  technicalClaim: LocalizedText;
   willOverturn: boolean;
-  /** Exact official ruling explanation shown during IVR review */
-  verdictDetail: string;
-  /** Point adjustment for challenger if overturned */
+  verdictDetail: LocalizedText;
   pointsToAward?: {
     corner: CombatCorner;
-    techniqueId: CombatTechniqueId;
+    techniqueId: KyorugiTechniqueId;
     points: number;
   };
-  /** Gam-jeom reversal if overturned */
   reverseGamJeom?: {
     penalizedCorner: CombatCorner;
   };
-  /** Captured replay clip frames surrounding the incident */
-  frames: ReplayFrameSnapshot[];
-  /** Telemetry readouts rendered in the IVR modal */
+  frames: ReplayFrame3D[];
   telemetry: {
     sensorPeak: number;
     sensorThreshold: number;
@@ -237,31 +275,23 @@ export interface ReviewableIncident {
 
 export interface AiArchetypeProfile {
   id: AiArchetypeId;
-  name: string;
+  name: LocalizedText;
   koreanTitle: string;
-  rankLabel: string;
+  rankLabel: LocalizedText;
   beltColor: string;
   eloRating: number;
-  description: string;
-  tacticalStyle: string;
+  description: LocalizedText;
+  tacticalStyle: LocalizedText;
   difficultyStars: 1 | 2 | 3 | 4;
-  /** Decision cadence in seconds */
   decisionInterval: number;
-  /** Preferred sparring range in meters */
   preferredRange: number;
-  /** Reaction speed for blocking/countering (0..1) */
   reactionSkill: number;
-  /** Likelihood to pressure opponent toward octagon red line (0..1) */
   ringCutAggression: number;
-  /** Likelihood to attempt 4pt/5pt turning counters (0..1) */
   turningKickRate: number;
-  /** Guard accuracy when player attacks (0..1) */
   guardRate: number;
-  /** Probability of deliberate feint / step-back bait (0..1) */
   feintRate: number;
-  /** Base movement multiplier */
+  footworkRate: number;
   speedMultiplier: number;
-  /** Stamina management discipline (0..1) */
   staminaDiscipline: number;
 }
 
@@ -274,7 +304,16 @@ export interface CombatAudioEvent {
     | 'whistle'
     | 'kihap'
     | 'clapper'
-    | 'fanfare';
+    | 'fanfare'
+    | 'footwork-slide'
+    | 'footwork-double'
+    | 'switch-hop'
+    | 'feint-whoosh'
+    | 'block-parry'
+    | 'combo-chain';
   points?: number;
+  blockZone?: BlockZone;
+  perfectBlock?: boolean;
+  comboStep?: number;
   speakKorean?: string;
 }

@@ -7,11 +7,16 @@ import {
   Flame,
   Gavel,
   GraduationCap,
+  Move3d,
   PlayCircle,
   Shirt,
   Swords,
 } from 'lucide-react';
-import type { PageProps, PoomsaeScoreBreakdown } from '../types/taekwondo';
+import type {
+  PageProps,
+  PoomsaeFaultType,
+  PoomsaeScoreBreakdown,
+} from '../types/taekwondo';
 import { POOMSAE_LIST, getPoomsaeById } from '../data/poomsae';
 import {
   derivePresentationFromExecution,
@@ -19,6 +24,8 @@ import {
 } from '../engine/rules/poomsaeScoring';
 import { BELT_VISUALS, useDojangStore } from '../store/useDojangStore';
 import { soundEngine } from '../audio/soundEngine';
+import { useI18n } from '../i18n';
+import { KoreanTerm } from '../components/common/KoreanTerm';
 import { PoomsaeCanvas, type BeltVisualStyle } from '../components/poomsae/PoomsaeCanvas';
 import { YeonmuseonMap, type StepResultBadge } from '../components/poomsae/YeonmuseonMap';
 import { FormSelectorDrawer } from '../components/poomsae/FormSelectorDrawer';
@@ -29,7 +36,11 @@ import {
 } from '../components/poomsae/ExecutionGamePanel';
 import { RefereeEyePanel } from '../components/poomsae/RefereeEyePanel';
 import { ScorecardModal } from '../components/poomsae/ScorecardModal';
-import type { CameraMode, VisualFaultType } from '../components/poomsae/kinematics';
+import {
+  POOMSAE_UI,
+  type PoomsaeCameraPreset,
+  getBeltShortLabel,
+} from '../components/poomsae/poomsaeCopy';
 
 type ArenaMode = 'study' | 'execute' | 'referee';
 
@@ -44,6 +55,8 @@ export function PoomsaeArena({
   initialFormId,
   initialTab,
 }: PageProps) {
+  const { locale, t } = useI18n();
+  const ui = POOMSAE_UI[locale];
   const { state, currentBeltVisual, recordPoomsaeResult, recordRefereeScore } = useDojangStore();
 
   const [selectedFormId, setSelectedFormId] = useState<string>(() => {
@@ -53,7 +66,6 @@ export function PoomsaeArena({
   const [mode, setMode] = useState<ArenaMode>(() => normalizeInitialTab(initialTab));
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  // Sync if user navigates into PoomsaeArena with new initialFormId / initialTab
   useEffect(() => {
     if (initialFormId && getPoomsaeById(initialFormId)) {
       setSelectedFormId(initialFormId);
@@ -71,9 +83,9 @@ export function PoomsaeArena({
     [selectedFormId]
   );
 
-  // Shared Stage Visual State
+  // Shared 3D Stage State
   const [stepIndex, setStepIndex] = useState(0);
-  const [cameraMode, setCameraMode] = useState<CameraMode>('three-quarter');
+  const [cameraPreset, setCameraPreset] = useState<PoomsaeCameraPreset>('dojang-34');
   const [showBiomechanics, setShowBiomechanics] = useState(false);
   const [dobokBeltSource, setDobokBeltSource] = useState<'form' | 'player'>('form');
   const [transitionNonce, setTransitionNonce] = useState(0);
@@ -86,10 +98,10 @@ export function PoomsaeArena({
   const [studySpeed, setStudySpeed] = useState<0.5 | 1.0 | 1.25>(1.0);
   const [loopStep, setLoopStep] = useState(false);
 
-  // Referee Eye Fault Simulation State
-  const [activeFault, setActiveFault] = useState<VisualFaultType>('none');
+  // Referee Eye 3D Fault State
+  const [activeFault, setActiveFault] = useState<PoomsaeFaultType>('none');
 
-  // Execution Mode Completion Scorecard Modal State
+  // Execution Mode Scorecard Modal State
   const [scorecardResult, setScorecardResult] = useState<{
     breakdown: PoomsaeScoreBreakdown;
     xpEarned: number;
@@ -97,7 +109,6 @@ export function PoomsaeArena({
     maxStreak: number;
   } | null>(null);
 
-  // Reset step & playback when form or mode switches
   useEffect(() => {
     setStepIndex(0);
     setIsPlaying(false);
@@ -107,9 +118,10 @@ export function PoomsaeArena({
     setTransitionNonce((n) => n + 1);
   }, [activeForm.id, mode]);
 
-  const currentStep = activeForm.steps[Math.min(stepIndex, activeForm.steps.length - 1)] ?? activeForm.steps[0];
+  const currentStep =
+    activeForm.steps[Math.min(stepIndex, activeForm.steps.length - 1)] ?? activeForm.steps[0];
 
-  // Resolve Dobok Belt + Collar visual style (either active Form's official rank OR Player's current belt!)
+  // Resolve 3D Dobok Belt + V-neck collar (solid, striped half-Geup, Poom split, or Dan gold bars!)
   const activeBeltStyle: BeltVisualStyle = useMemo(() => {
     const spec =
       dobokBeltSource === 'player'
@@ -122,11 +134,11 @@ export function PoomsaeArena({
       isDan: spec.dobokCollar === 'black',
       danBars: spec.danBars,
       dobokCollar: spec.dobokCollar,
-      label: spec.shortName,
+      label: getBeltShortLabel(spec, locale),
     };
-  }, [dobokBeltSource, currentBeltVisual, activeForm.beltRankId]);
+  }, [dobokBeltSource, currentBeltVisual, activeForm.beltRankId, locale]);
 
-  // Trigger Study Mode auto-advance / loop-step playback
+  // Study Mode auto-advance / loop-step playback
   useEffect(() => {
     if (mode !== 'study' || !isPlaying || !currentStep) return;
 
@@ -165,7 +177,7 @@ export function PoomsaeArena({
     return () => window.clearTimeout(timer);
   }, [mode, isPlaying, loopStep, stepIndex, studySpeed, currentStep, activeForm.steps]);
 
-  // Study Mode keyboard controls (Left / Right / Space)
+  // Study Mode keyboard navigation
   useEffect(() => {
     if (mode !== 'study') return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -194,18 +206,21 @@ export function PoomsaeArena({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [mode, activeForm.steps.length]);
 
-  const handleSelectStepStudy = useCallback((idx: number) => {
-    soundEngine.unlockAudio();
-    setIsPlaying(false);
-    setStepIndex(idx);
-    setTransitionNonce((n) => n + 1);
-    const target = activeForm.steps[idx];
-    if (target?.isKihap) {
-      soundEngine.playKihap();
-    } else {
-      soundEngine.playKickWhoosh(0.8);
-    }
-  }, [activeForm.steps]);
+  const handleSelectStepStudy = useCallback(
+    (idx: number) => {
+      soundEngine.unlockAudio();
+      setIsPlaying(false);
+      setStepIndex(idx);
+      setTransitionNonce((n) => n + 1);
+      const target = activeForm.steps[idx];
+      if (target?.isKihap) {
+        soundEngine.playKihap();
+      } else {
+        soundEngine.playKickWhoosh(0.8);
+      }
+    },
+    [activeForm.steps]
+  );
 
   const handleSpeakCurrentStep = useCallback(() => {
     soundEngine.unlockAudio();
@@ -218,7 +233,6 @@ export function PoomsaeArena({
     }
   }, [currentStep]);
 
-  // Official WT 10.00 Score Calculator bridging ExecutionGamePanel telemetry -> kukkiwon-data poomsaeScoring.ts
   const computeScoreBreakdown = useCallback(
     (telemetry: ExecutionTelemetry): PoomsaeScoreBreakdown => {
       const basePresentation = derivePresentationFromExecution({
@@ -263,7 +277,7 @@ export function PoomsaeArena({
   }, []);
 
   const handleInspectRefereeClip = useCallback(
-    (clipStepIndex: number, fault: VisualFaultType, replayNonce: number) => {
+    (clipStepIndex: number, fault: PoomsaeFaultType, replayNonce: number) => {
       setStepIndex(clipStepIndex);
       setActiveFault(fault);
       setTransitionNonce(replayNonce + 1000);
@@ -283,18 +297,25 @@ export function PoomsaeArena({
     return POOMSAE_LIST[idx + 1];
   }, [activeForm.id]);
 
+  const cameraPresets: Array<{ id: PoomsaeCameraPreset; label: string }> = [
+    { id: 'dojang-34', label: t('poomsae.camDojang34') },
+    { id: 'front-judge', label: t('poomsae.camFront') },
+    { id: 'side-bio', label: t('poomsae.camSide') },
+    { id: 'top-down', label: t('poomsae.camTop') },
+  ];
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-4">
-      {/* Top Arena Title & 3-Mode Selector */}
+      {/* Top Arena Header & 3-Mode Selector */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.22em] text-[#F0B93A]">
-            <span>Kukkiwon Kinematic Studio</span>
+          <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-[#F0B93A] flex-wrap">
+            <span>{ui.studioEyebrow}</span>
             <span className="text-white/25">•</span>
-            <span className="font-korean text-[#93C5FD]">품새 수련장</span>
+            <KoreanTerm hangul="품새" romanization="Poomsae" size="xs" variant="inline" />
           </div>
           <h1 className="font-display-regal text-2xl sm:text-3xl font-bold text-[#F5F2EB] tracking-tight">
-            Poomsae Arena
+            {t('poomsae.title')}
           </h1>
         </div>
 
@@ -304,20 +325,20 @@ export function PoomsaeArena({
             [
               {
                 id: 'study',
-                label: 'Master Study',
-                sub: 'Choreographer',
+                label: t('poomsae.modeStudy'),
+                sub: ui.modeStudySub,
                 icon: BookOpen,
               },
               {
                 id: 'execute',
-                label: 'Form Execution',
-                sub: 'WT 10.00 Live',
+                label: t('poomsae.modeExecute'),
+                sub: ui.modeExecuteSub,
                 icon: PlayCircle,
               },
               {
                 id: 'referee',
-                label: 'Referee Eye',
-                sub: 'Judge Challenge',
+                label: t('poomsae.modeReferee'),
+                sub: ui.modeRefereeSub,
                 icon: Gavel,
               },
             ] as const
@@ -368,17 +389,17 @@ export function PoomsaeArena({
         }}
       />
 
-      {/* Primary Stage: 2.5D Kinematic Dojang Canvas + Interactive Yeonmuseon Floor Diagram */}
+      {/* Primary Stage: TRUE 3D Kukkiwon Dojang Canvas + Interactive Yeonmuseon Floor Diagram */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        {/* 2.5D Articulated Dobok Kinematic Viewport */}
-        <div className="lg:col-span-8 xl:col-span-9 relative rounded-2xl border border-white/12 bg-[#090C12] overflow-hidden shadow-2xl h-[380px] sm:h-[440px] lg:h-[490px]">
+        {/* True 3D Three.js Articulated Dobok Viewport */}
+        <div className="lg:col-span-8 xl:col-span-9 relative rounded-2xl border border-white/12 bg-[#090D16] overflow-hidden shadow-2xl h-[400px] sm:h-[460px] lg:h-[510px]">
           {currentStep && (
             <PoomsaeCanvas
+              form={activeForm}
               step={currentStep}
-              formWatermark={activeForm.nameKo}
-              trigramGlyph={activeForm.trigram?.symbol ?? activeForm.yeonmuseonGlyph}
+              currentStepIndex={stepIndex}
               beltStyle={activeBeltStyle}
-              cameraMode={cameraMode}
+              cameraPreset={cameraPreset}
               showBiomechanics={showBiomechanics}
               playbackSpeed={mode === 'study' ? studySpeed : 1.05}
               stepTransitionKey={`${mode}-${activeForm.id}-${stepIndex}-${transitionNonce}`}
@@ -390,32 +411,38 @@ export function PoomsaeArena({
 
           {/* Top-Left Floating Viewport HUD */}
           <div className="absolute top-3 left-3 flex flex-wrap items-center gap-2 pointer-events-none">
-            <span className="px-2.5 py-1 rounded-lg bg-[#090C12]/80 backdrop-blur-md border border-white/15 text-[11px] font-bold text-[#F5F2EB] flex items-center gap-1.5">
+            <span className="px-2.5 py-1 rounded-lg bg-[#090C12]/82 backdrop-blur-md border border-white/15 text-[11px] font-bold text-[#F5F2EB] flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-[#22C58B] animate-pulse" />
               <span>
                 {mode === 'study'
-                  ? 'MASTER STUDY'
+                  ? ui.viewportStudy
                   : mode === 'execute'
-                  ? 'LIVE WT SEQUENCER'
-                  : 'REFEREE INSPECTION'}
+                  ? ui.viewportExecute
+                  : ui.viewportReferee}
               </span>
             </span>
 
             {currentStep && mode !== 'referee' && (
-              <span className="px-2.5 py-1 rounded-lg bg-[#090C12]/80 backdrop-blur-md border border-[#F0B93A]/35 text-[11px] font-semibold text-[#F5F2EB]">
-                <span className="font-score text-[#F0B93A] mr-1.5">#{currentStep.stepNumber}</span>
-                <span className="font-korean">{currentStep.techniqueKo}</span>
+              <span className="px-2.5 py-1 rounded-lg bg-[#090C12]/82 backdrop-blur-md border border-[#F0B93A]/35 text-[11px] font-semibold text-[#F5F2EB] pointer-events-auto flex items-center gap-1.5">
+                <span className="font-score text-[#F0B93A]">#{currentStep.stepNumber}</span>
+                <KoreanTerm hangul={currentStep.techniqueKo} size="xs" variant="inline" />
               </span>
             )}
 
             {mode === 'referee' && (
               <span className="px-2.5 py-1 rounded-lg bg-[#E63946]/25 backdrop-blur-md border border-[#E63946]/55 text-[11px] font-bold text-[#FCA5A5]">
-                JUDGE VIEW — EVALUATE POSTURE &amp; HEADING
+                {ui.judgeBanner}
               </span>
             )}
           </div>
 
-          {/* Bottom-Left Floating Quick Dobok Belt & View Controls */}
+          {/* Top-Right Free 3D Orbit Hint */}
+          <div className="absolute top-3 right-3 hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#090C12]/75 backdrop-blur-md border border-white/10 text-[10px] text-[#A9B2C3] pointer-events-none">
+            <Move3d className="w-3.5 h-3.5 text-[#F0B93A]" />
+            <span>{ui.orbitHint}</span>
+          </div>
+
+          {/* Bottom-Left Dobok Belt Source Toggle */}
           <div className="absolute bottom-3 left-3 flex flex-wrap items-center gap-1.5">
             <button
               type="button"
@@ -423,18 +450,19 @@ export function PoomsaeArena({
                 soundEngine.playUiClick();
                 setDobokBeltSource((prev) => (prev === 'form' ? 'player' : 'form'));
               }}
-              title="Switch Dobok belt & V-neck collar between Form Rank and Your Current Belt"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#090C12]/82 hover:bg-[#111722] backdrop-blur-md border border-white/15 text-[11px] font-semibold text-[#F5F2EB] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#090C12]/84 hover:bg-[#111722] backdrop-blur-md border border-white/15 text-[11px] font-semibold text-[#F5F2EB] transition-colors cursor-pointer"
             >
               <Shirt className="w-3.5 h-3.5 text-[#F0B93A]" />
               <span>
-                Dobok: {dobokBeltSource === 'form' ? `Form (${activeBeltStyle.label})` : `My Belt (${currentBeltVisual.shortName})`}
+                {dobokBeltSource === 'form'
+                  ? `${ui.dobokFormBelt} (${activeBeltStyle.label})`
+                  : `${ui.dobokMyBelt} (${getBeltShortLabel(currentBeltVisual, locale)})`}
               </span>
             </button>
           </div>
 
-          {/* Bottom-Right Quick Camera + Biomechanics Controls */}
-          <div className="absolute bottom-3 right-3 flex items-center gap-1.5">
+          {/* Bottom-Right 3D Camera Presets + Biomechanics Overlay */}
+          <div className="absolute bottom-3 right-3 flex flex-wrap items-center justify-end gap-1.5 max-w-[65%]">
             <button
               type="button"
               onClick={() => {
@@ -444,27 +472,36 @@ export function PoomsaeArena({
               className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl backdrop-blur-md border text-[11px] font-semibold transition-all cursor-pointer ${
                 showBiomechanics
                   ? 'bg-[#22C58B]/25 border-[#22C58B]/60 text-[#6EE7B7]'
-                  : 'bg-[#090C12]/82 hover:bg-[#111722] border-white/15 text-[#A9B2C3] hover:text-white'
+                  : 'bg-[#090C12]/84 hover:bg-[#111722] border-white/15 text-[#A9B2C3] hover:text-white'
               }`}
             >
               <Eye className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Biomechanics</span>
+              <span className="hidden sm:inline">{t('poomsae.bioOverlay')}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.playUiClick();
-                setCameraMode((c) => (c === 'three-quarter' ? 'side-profile' : 'three-quarter'));
-              }}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#090C12]/82 hover:bg-[#111722] backdrop-blur-md border border-white/15 text-[11px] font-semibold text-[#F5F2EB] transition-colors cursor-pointer"
-            >
-              <Camera className="w-3.5 h-3.5 text-[#F0B93A]" />
-              <span>{cameraMode === 'three-quarter' ? '3/4 Dojang' : 'Side Profile'}</span>
-            </button>
+            <div className="flex items-center gap-0.5 p-0.5 rounded-xl bg-[#090C12]/84 backdrop-blur-md border border-white/15">
+              <Camera className="w-3.5 h-3.5 text-[#F0B93A] mx-1 hidden md:block" />
+              {cameraPresets.map((cam) => (
+                <button
+                  key={cam.id}
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    setCameraPreset(cam.id);
+                  }}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-semibold transition-all cursor-pointer ${
+                    cameraPreset === cam.id
+                      ? 'bg-[#F0B93A] text-[#090C12]'
+                      : 'text-[#A9B2C3] hover:text-white'
+                  }`}
+                >
+                  {cam.label}
+                </button>
+              ))}
+            </div>
 
             {currentStep?.isKihap && mode !== 'referee' && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#F0B93A]/20 backdrop-blur-md border border-[#F0B93A]/55 text-[#F0B93A] font-korean text-[11px] font-extrabold">
+              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-[#F0B93A]/20 backdrop-blur-md border border-[#F0B93A]/55 text-[#F0B93A] font-korean text-[11px] font-extrabold">
                 <Flame className="w-3.5 h-3.5" />
                 <span>기합</span>
               </span>
@@ -472,7 +509,7 @@ export function PoomsaeArena({
           </div>
         </div>
 
-        {/* Right Sidebar: Interactive Yeonmuseon Floor Diagram + Quick Stats */}
+        {/* Right Sidebar: Interactive Yeonmuseon Floor Diagram + Academy Links */}
         <div className="lg:col-span-4 xl:col-span-3 flex flex-col gap-3.5 justify-between">
           <YeonmuseonMap
             form={activeForm}
@@ -483,16 +520,15 @@ export function PoomsaeArena({
             className="flex-1"
           />
 
-          {/* Compact Academy Bridge Card */}
           <div className="hud-card rounded-2xl p-3.5 border border-white/10 space-y-2.5">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-[#A9B2C3] font-medium">Personal Best WT</span>
+              <span className="text-[#A9B2C3] font-medium">{ui.personalBest}</span>
               <span className="font-score font-bold text-[#F5F2EB]">
-                {activeRecord ? `${activeRecord.bestScore.toFixed(2)} / 10.00` : 'Not Scored'}
+                {activeRecord ? `${activeRecord.bestScore.toFixed(2)} / 10.00` : ui.notScored}
               </span>
             </div>
             <div className="flex items-center justify-between text-xs">
-              <span className="text-[#A9B2C3] font-medium">Simsa Pass Mark</span>
+              <span className="text-[#A9B2C3] font-medium">{ui.simsaPassMark}</span>
               <span className="font-score font-bold text-[#22C58B]">≥ 6.50 / 10.00</span>
             </div>
 
@@ -506,7 +542,7 @@ export function PoomsaeArena({
                 className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-white/[0.04] hover:bg-white/10 border border-white/10 text-[11px] font-semibold text-[#F5F2EB] transition-colors cursor-pointer"
               >
                 <GraduationCap className="w-3.5 h-3.5 text-[#4C8DFF]" />
-                <span>Codex</span>
+                <span>{ui.codexBtn}</span>
               </button>
               <button
                 type="button"
@@ -517,7 +553,7 @@ export function PoomsaeArena({
                 className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-[#F0B93A]/12 hover:bg-[#F0B93A]/20 border border-[#F0B93A]/35 text-[11px] font-semibold text-[#F0B93A] transition-colors cursor-pointer"
               >
                 <Award className="w-3.5 h-3.5" />
-                <span>Simsa Exam</span>
+                <span>{ui.simsaBtn}</span>
               </button>
             </div>
             <button
@@ -529,7 +565,7 @@ export function PoomsaeArena({
               className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl bg-[#E63946]/10 hover:bg-[#E63946]/20 border border-[#E63946]/30 text-[11px] font-semibold text-[#FF858E] transition-colors cursor-pointer"
             >
               <Swords className="w-3.5 h-3.5" />
-              <span>Enter Kyorugi Octagon →</span>
+              <span>{ui.kyorugiBtn}</span>
             </button>
           </div>
         </div>
@@ -545,7 +581,7 @@ export function PoomsaeArena({
           speed={studySpeed}
           loopStep={loopStep}
           showBiomechanics={showBiomechanics}
-          cameraMode={cameraMode}
+          cameraPreset={cameraPreset}
           onTogglePlay={() => {
             soundEngine.unlockAudio();
             if (!isPlaying && stepIndex >= activeForm.steps.length - 1) {
@@ -573,9 +609,9 @@ export function PoomsaeArena({
             soundEngine.playUiClick();
             setShowBiomechanics((v) => !v);
           }}
-          onChangeCameraMode={(m) => {
+          onChangeCameraPreset={(preset) => {
             soundEngine.playUiClick();
-            setCameraMode(m);
+            setCameraPreset(preset);
           }}
           onSpeakStep={handleSpeakCurrentStep}
           onStartExecution={() => {
@@ -606,14 +642,14 @@ export function PoomsaeArena({
         <RefereeEyePanel
           form={activeForm}
           showBiomechanics={showBiomechanics}
-          cameraMode={cameraMode}
+          cameraPreset={cameraPreset}
           onToggleBiomechanics={() => {
             soundEngine.playUiClick();
             setShowBiomechanics((v) => !v);
           }}
-          onChangeCameraMode={(m) => {
+          onChangeCameraPreset={(preset) => {
             soundEngine.playUiClick();
-            setCameraMode(m);
+            setCameraPreset(preset);
           }}
           onInspectClip={handleInspectRefereeClip}
           onStepStatusUpdate={setStepStatuses}

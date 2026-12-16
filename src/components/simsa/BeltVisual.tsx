@@ -31,6 +31,11 @@ export const BeltVisual: React.FC<BeltVisualProps> = ({
     belt.primaryColor.toUpperCase() === '#FFFFFF' ||
     belt.primaryColor.toUpperCase() === '#FACC15';
 
+  // Crisp subtle seam along center stripes so white-yellow & yellow-green pop cleanly
+  const stripeEdgeColor = isLightBelt
+    ? 'rgba(15, 23, 42, 0.35)'
+    : 'rgba(255, 255, 255, 0.25)';
+
   if (variant === 'knotted') {
     const danBars = belt.danBars ?? 0;
     const strokeStitch = isLightBelt
@@ -73,11 +78,15 @@ export const BeltVisual: React.FC<BeltVisualProps> = ({
               height="28"
               rx="3"
               fill={isPoomSplit ? `url(#${poomId})` : belt.primaryColor}
-              stroke="rgba(255,255,255,0.16)"
+              stroke="rgba(255,255,255,0.2)"
               strokeWidth="0.9"
             />
             {belt.stripeColor && !isPoomSplit && (
-              <rect x="-124" y="9" width="126" height="10" fill={belt.stripeColor} />
+              <>
+                <rect x="-124" y="9" width="126" height="10" fill={belt.stripeColor} />
+                <line x1="-124" y1="9" x2="2" y2="9" stroke={stripeEdgeColor} strokeWidth="0.8" />
+                <line x1="-124" y1="19" x2="2" y2="19" stroke={stripeEdgeColor} strokeWidth="0.8" />
+              </>
             )}
             <rect x="-124" y="0" width="126" height="28" rx="3" fill={`url(#${sheenId})`} />
             {[5, 11, 17, 23].map((sy) => (
@@ -92,7 +101,6 @@ export const BeltVisual: React.FC<BeltVisualProps> = ({
                 strokeDasharray="4 2"
               />
             ))}
-            {/* Kukkiwon Korean Embroidery on left tail for Dan belts */}
             {isBlackDan && showEmbroidery && (
               <text
                 x="-68"
@@ -118,11 +126,15 @@ export const BeltVisual: React.FC<BeltVisualProps> = ({
               height="28"
               rx="3"
               fill={isPoomSplit ? `url(#${poomId})` : belt.primaryColor}
-              stroke="rgba(255,255,255,0.16)"
+              stroke="rgba(255,255,255,0.2)"
               strokeWidth="0.9"
             />
             {belt.stripeColor && !isPoomSplit && (
-              <rect x="-2" y="9" width="126" height="10" fill={belt.stripeColor} />
+              <>
+                <rect x="-2" y="9" width="126" height="10" fill={belt.stripeColor} />
+                <line x1="-2" y1="9" x2="124" y2="9" stroke={stripeEdgeColor} strokeWidth="0.8" />
+                <line x1="-2" y1="19" x2="124" y2="19" stroke={stripeEdgeColor} strokeWidth="0.8" />
+              </>
             )}
             <rect x="-2" y="0" width="126" height="28" rx="3" fill={`url(#${sheenId})`} />
             {[5, 11, 17, 23].map((sy) => (
@@ -137,7 +149,6 @@ export const BeltVisual: React.FC<BeltVisualProps> = ({
                 strokeDasharray="4 2"
               />
             ))}
-            {/* Gold Dan Bars */}
             {danBars > 0 && (
               <g>
                 {Array.from({ length: Math.min(9, danBars) }).map((_, idx) => {
@@ -168,11 +179,15 @@ export const BeltVisual: React.FC<BeltVisualProps> = ({
             height="28"
             rx="5"
             fill={isPoomSplit ? `url(#${poomId})` : belt.primaryColor}
-            stroke="rgba(255,255,255,0.18)"
+            stroke="rgba(255,255,255,0.2)"
             strokeWidth="1"
           />
           {belt.stripeColor && !isPoomSplit && (
-            <rect x="24" y="27" width="312" height="10" fill={belt.stripeColor} />
+            <>
+              <rect x="24" y="27" width="312" height="10" fill={belt.stripeColor} />
+              <line x1="24" y1="27" x2="336" y2="27" stroke={stripeEdgeColor} strokeWidth="0.8" />
+              <line x1="24" y1="37" x2="336" y2="37" stroke={stripeEdgeColor} strokeWidth="0.8" />
+            </>
           )}
           <rect x="24" y="18" width="312" height="28" rx="5" fill={`url(#${sheenId})`} />
           {[23, 29, 35, 41].map((sy) => (
@@ -220,7 +235,7 @@ export const BeltVisual: React.FC<BeltVisualProps> = ({
 
   return (
     <div
-      className={`belt-fabric relative overflow-hidden border border-white/20 ${heightClass} ${className}`}
+      className={`belt-fabric relative overflow-hidden border border-white/25 ${heightClass} ${className}`}
       style={
         isPoomSplit
           ? {
@@ -243,14 +258,16 @@ export const BeltVisual: React.FC<BeltVisualProps> = ({
         }}
       />
 
-      {/* Center color stripe (9th, 7th, 5th, 3rd Geup) */}
+      {/* Distinct longitudinal center color stripe (9th White-Yellow, 7th Yellow-Green, 5th Green-Blue, 3rd Blue-Red) */}
       {belt.stripeColor && !isPoomSplit && (
         <div
           className="absolute inset-x-0 top-1/2 -translate-y-1/2"
           style={{
-            height: variant === 'compact' ? '34%' : '36%',
+            height: variant === 'compact' ? '40%' : '38%',
             backgroundColor: belt.stripeColor,
-            boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -1px 0 rgba(0,0,0,0.35)',
+            borderTop: `1px solid ${stripeEdgeColor}`,
+            borderBottom: `1px solid ${stripeEdgeColor}`,
+            boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.25), inset 0 -1px 0 rgba(0,0,0,0.3)',
           }}
         />
       )}

@@ -17,8 +17,8 @@
   --color-jade: #22C58B;
 
   /* Typography */
-  --font-display: "Cinzel", "Outfit", serif;
-  --font-sans: "Outfit", "Noto Sans KR", system-ui, -apple-system, sans-serif;
+  --font-display: "Cinzel", "Outfit", "Noto Sans SC", "Noto Sans KR", serif;
+  --font-sans: "Outfit", "Noto Sans SC", "Noto Sans KR", system-ui, -apple-system, sans-serif;
   --font-korean: "Noto Sans KR", "Outfit", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }

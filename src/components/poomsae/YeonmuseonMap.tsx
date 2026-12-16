@@ -1,5 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import type { PoomsaeForm, PoomsaeStep } from '../../types/taekwondo';
+import { useI18n } from '../../i18n';
+import { KoreanTerm } from '../common/KoreanTerm';
+import {
+  POOMSAE_UI,
+  getFormName,
+  getStepTechniqueLabel,
+  getYeonmuseonName,
+} from './poomsaeCopy';
 
 export type StepResultBadge = 'clean' | 'minor' | 'major';
 
@@ -39,9 +47,10 @@ export const YeonmuseonMap: React.FC<YeonmuseonMapProps> = ({
   compact = false,
   className = '',
 }) => {
+  const { locale, t } = useI18n();
+  const ui = POOMSAE_UI[locale];
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
-  // Compute plotted positions with subtle de-clutter jitter only when two nodes occupy the exact same spot
   const nodes: PlottedNode[] = useMemo(() => {
     const coordCount = new Map<string, number>();
     return form.steps.map((step, index) => {
@@ -101,11 +110,14 @@ export const YeonmuseonMap: React.FC<YeonmuseonMapProps> = ({
             {form.yeonmuseonGlyph}
           </span>
           <div className="min-w-0">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#F0B93A] leading-tight">
-              Yeonmuseon · 연무선
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#F0B93A] leading-tight">
+                {t('poomsae.yeonmuseon')}
+              </span>
+              <KoreanTerm hangul="연무선" size="xs" variant="inline" />
             </div>
             <div className="text-xs text-[#A9B2C3] truncate">
-              {form.yeonmuseonName}
+              {getYeonmuseonName(form, locale)}
             </div>
           </div>
         </div>
@@ -120,7 +132,7 @@ export const YeonmuseonMap: React.FC<YeonmuseonMapProps> = ({
           viewBox={`0 0 ${VIEW_SIZE} ${VIEW_SIZE}`}
           className="w-full h-full rounded-xl bg-[#090D16] border border-white/10 overflow-visible"
           role="img"
-          aria-label={`${form.nameEn} Yeonmuseon floor diagram`}
+          aria-label={`${getFormName(form, locale)} ${t('poomsae.yeonmuseon')}`}
         >
           <defs>
             <linearGradient id={`ym-progress-${form.id}`} x1="0%" y1="100%" x2="100%" y2="0%">
@@ -141,7 +153,6 @@ export const YeonmuseonMap: React.FC<YeonmuseonMapProps> = ({
             </radialGradient>
           </defs>
 
-          {/* Subtle Dojang floor radial fill */}
           <rect
             x="2"
             y="2"
@@ -151,7 +162,6 @@ export const YeonmuseonMap: React.FC<YeonmuseonMapProps> = ({
             fill={`url(#ym-floor-${form.id})`}
           />
 
-          {/* Subtle Dojang Tatami Grid */}
           {[48, 84, 120, 156, 192].map((pos) => (
             <g key={pos} stroke="rgba(245, 242, 235, 0.045)" strokeWidth="0.8">
               <line x1={pos} y1={14} x2={pos} y2={VIEW_SIZE - 14} />
@@ -159,7 +169,6 @@ export const YeonmuseonMap: React.FC<YeonmuseonMapProps> = ({
             </g>
           ))}
 
-          {/* Cardinal Compass Axis Markers */}
           <g
             fill="rgba(245, 242, 235, 0.36)"
             fontSize="8.5"
@@ -168,7 +177,7 @@ export const YeonmuseonMap: React.FC<YeonmuseonMapProps> = ({
             textAnchor="middle"
           >
             <text x={VIEW_SIZE / 2} y="12" fill="rgba(240, 185, 58, 0.78)">
-              FRONT · N
+              {ui.ymFront}
             </text>
             <text x={VIEW_SIZE / 2} y={VIEW_SIZE - 5}>
               S
@@ -181,7 +190,6 @@ export const YeonmuseonMap: React.FC<YeonmuseonMapProps> = ({
             </text>
           </g>
 
-          {/* Watermark Yeonmuseon Glyph */}
           <text
             x={VIEW_SIZE / 2}
             y={VIEW_SIZE / 2 + 18}
@@ -195,7 +203,6 @@ export const YeonmuseonMap: React.FC<YeonmuseonMapProps> = ({
             {form.yeonmuseonGlyph}
           </text>
 
-          {/* Full Blueprint Track */}
           {fullPathD && (
             <path
               d={fullPathD}
@@ -208,7 +215,6 @@ export const YeonmuseonMap: React.FC<YeonmuseonMapProps> = ({
             />
           )}
 
-          {/* Completed Glowing Cobalt-to-Gold Path */}
           {completedPathD && (
             <path
               d={completedPathD}
@@ -221,7 +227,6 @@ export const YeonmuseonMap: React.FC<YeonmuseonMapProps> = ({
             />
           )}
 
-          {/* Junbi Start Anchor */}
           {nodes[0] && (
             <g transform={`translate(${nodes[0].rawX}, ${nodes[0].rawY})`}>
               <circle
@@ -234,7 +239,6 @@ export const YeonmuseonMap: React.FC<YeonmuseonMapProps> = ({
             </g>
           )}
 
-          {/* Step Nodes */}
           {nodes.map((node) => {
             const isCurrent = node.index === currentStepIndex;
             const isCompleted = node.index < currentStepIndex;
@@ -276,10 +280,8 @@ export const YeonmuseonMap: React.FC<YeonmuseonMapProps> = ({
                 onMouseEnter={() => setHoveredIdx(node.index)}
                 onMouseLeave={() => setHoveredIdx(null)}
               >
-                {/* Larger invisible hit target for easy study clicking */}
                 {interactive && <circle r="10.5" fill="transparent" />}
 
-                {/* Kihap Flame / Star Halo */}
                 {isKihap && (
                   <polygon
                     points="0,-9 2.3,-2.8 8.8,-2.8 3.6,1.2 5.4,7.5 0,3.8 -5.4,7.5 -3.6,1.2 -8.8,-2.8 -2.3,-2.8"
@@ -299,7 +301,6 @@ export const YeonmuseonMap: React.FC<YeonmuseonMapProps> = ({
             );
           })}
 
-          {/* Active Pulsing Reticle + Directional Facing Compass Arrow */}
           {activeNode && (
             <g transform={`translate(${activeNode.x}, ${activeNode.y})`} pointerEvents="none">
               <circle
@@ -309,7 +310,6 @@ export const YeonmuseonMap: React.FC<YeonmuseonMapProps> = ({
                 strokeWidth="1.2"
                 className="animate-pulse"
               />
-              {/* Direction Arrow (0° = North/Up, 90° = East/Right, 180° = South/Down, 270° = West/Left) */}
               <g transform={`rotate(${activeNode.step.directionDeg})`}>
                 <polygon
                   points="0,-16 4.4,-8.5 0,-10.4 -4.4,-8.5"
@@ -323,20 +323,20 @@ export const YeonmuseonMap: React.FC<YeonmuseonMapProps> = ({
         </svg>
       </div>
 
-      {/* Footer Micro-Readout for Inspected/Active Node */}
+      {/* Footer Micro-Readout */}
       {inspectedNode && (
         <div className="flex items-center justify-between gap-2 text-[11px] bg-white/[0.03] rounded-lg px-2.5 py-1.5 border border-white/5">
-          <div className="truncate text-[#F5F2EB]">
-            <span className="font-score text-[#F0B93A] font-bold mr-1.5">
+          <div className="truncate text-[#F5F2EB] flex items-center gap-1.5 min-w-0">
+            <span className="font-score text-[#F0B93A] font-bold shrink-0">
               #{inspectedNode.step.stepNumber}
             </span>
-            <span className="text-[#A9B2C3]">{inspectedNode.step.techniqueEn}</span>
+            <span className="text-[#A9B2C3] truncate">
+              {getStepTechniqueLabel(inspectedNode.step, locale)}
+            </span>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             {inspectedNode.step.isKihap && (
-              <span className="px-1.5 py-0.5 rounded bg-[#F0B93A]/20 text-[#F0B93A] font-bold text-[10px]">
-                기합
-              </span>
+              <KoreanTerm hangul="기합" size="xs" variant="pill" />
             )}
             <span className="font-score text-[10px] text-[#A9B2C3]">
               {inspectedNode.step.directionDeg}°
@@ -347,7 +347,7 @@ export const YeonmuseonMap: React.FC<YeonmuseonMapProps> = ({
 
       {interactive && (
         <div className="text-[10px] text-[#A9B2C3]/80 text-center">
-          Click any floor node to jump directly to that movement
+          {ui.ymClickHint}
         </div>
       )}
     </div>

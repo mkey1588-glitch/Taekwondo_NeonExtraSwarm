@@ -1,5 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import type { PageId, PageNavigateOptions, PageProps } from './types/taekwondo';
+import type {
+  BeltRankId,
+  PageId,
+  PageNavigateOptions,
+  PageProps,
+} from './types/taekwondo';
 import { Navbar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
 import { ErrorBoundary } from './components/layout/ErrorBoundary';
@@ -15,6 +20,8 @@ interface RouteState {
   initialTab?: string;
   initialTechniqueId?: string;
   initialExamId?: string;
+  initialDrillId?: string;
+  initialBeltId?: BeltRankId;
 }
 
 function readInitialRoute(): RouteState {
@@ -43,6 +50,8 @@ export function App() {
         initialTab: opts?.tab,
         initialTechniqueId: opts?.techniqueId,
         initialExamId: opts?.examId,
+        initialDrillId: opts?.drillId,
+        initialBeltId: opts?.beltId,
       });
       if (typeof window !== 'undefined') {
         if (window.location.hash !== `#${page}`) {
@@ -68,6 +77,8 @@ export function App() {
     initialTab: route.initialTab,
     initialTechniqueId: route.initialTechniqueId,
     initialExamId: route.initialExamId,
+    initialDrillId: route.initialDrillId,
+    initialBeltId: route.initialBeltId,
   };
 
   const renderPage = () => {

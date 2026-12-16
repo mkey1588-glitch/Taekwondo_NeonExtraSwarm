@@ -11,11 +11,25 @@ import {
   Sparkles,
   XCircle,
 } from 'lucide-react';
-import type { PoomsaeForm, PoomsaeStep } from '../../types/taekwondo';
+import type {
+  Locale,
+  PoomsaeFaultType,
+  PoomsaeForm,
+  PoomsaeStep,
+} from '../../types/taekwondo';
 import { soundEngine } from '../../audio/soundEngine';
 import { evaluateRefereeCalibration } from '../../engine/rules/poomsaeScoring';
-import { CameraMode, VisualFaultType, isKickTechnique } from './kinematics';
+import { useI18n } from '../../i18n';
+import { KoreanTerm } from '../common/KoreanTerm';
 import type { StepResultBadge } from './YeonmuseonMap';
+import {
+  POOMSAE_UI,
+  type PoomsaeCameraPreset,
+  getLimbLabel,
+  getStepStanceLabel,
+  getStepTechniqueLabel,
+  getTargetZoneMeta,
+} from './poomsaeCopy';
 
 export type JudgeVerdict = 'clean' | 'minor' | 'major';
 
@@ -23,19 +37,19 @@ export interface RefereeClip {
   clipIndex: number;
   stepIndex: number;
   step: PoomsaeStep;
-  fault: VisualFaultType;
+  fault: PoomsaeFaultType;
   expectedVerdict: JudgeVerdict;
   deductionAmount: 0 | 0.1 | 0.3;
-  masterJudgeNote: string;
+  masterJudgeNote: Record<Locale, string>;
 }
 
 export interface RefereeEyePanelProps {
   form: PoomsaeForm;
   showBiomechanics: boolean;
-  cameraMode: CameraMode;
+  cameraPreset: PoomsaeCameraPreset;
   onToggleBiomechanics: () => void;
-  onChangeCameraMode: (mode: CameraMode) => void;
-  onInspectClip: (stepIndex: number, fault: VisualFaultType, replayNonce: number) => void;
+  onChangeCameraPreset: (preset: PoomsaeCameraPreset) => void;
+  onInspectClip: (stepIndex: number, fault: PoomsaeFaultType, replayNonce: number) => void;
   onStepStatusUpdate: (statuses: Record<number, StepResultBadge>) => void;
   onRecordJudgeCall: (correct: boolean, streak: number) => number;
 }
@@ -50,13 +64,11 @@ function buildRefereeSequence(form: PoomsaeForm, seed: number): RefereeClip[] {
   for (let i = 0; i < steps.length && pickedIndices.length < targetCount; i += stride) {
     pickedIndices.push(i);
   }
-  // Ensure a Kihap step is included when available for authentic judging variety
   const kihapIdx = steps.findIndex((s) => s.isKihap);
   if (kihapIdx >= 0 && !pickedIndices.includes(kihapIdx) && pickedIndices.length > 0) {
     pickedIndices[pickedIndices.length - 1] = kihapIdx;
   }
 
-  // Balanced distribution: 2 clean, 3 minor, 2 major (shuffled per session seed)
   const verdictPool: JudgeVerdict[] = ['clean', 'minor', 'major', 'minor', 'clean', 'major', 'minor'];
   const shuffledVerdicts = verdictPool.slice(0, pickedIndices.length);
   let s = (seed * 7919 + form.order * 131 + 17) >>> 0;
@@ -71,6 +83,8 @@ function buildRefereeSequence(form: PoomsaeForm, seed: number): RefereeClip[] {
   return pickedIndices.map((stepIndex, clipIndex) => {
     const step = steps[stepIndex];
     const verdict = shuffledVerdicts[clipIndex];
+    const stanceZh = step.stanceZh || step.stanceEn;
+    const techZh = step.techniqueZh || step.techniqueEn;
 
     if (verdict === 'clean') {
       return {
@@ -80,64 +94,104 @@ function buildRefereeSequence(form: PoomsaeForm, seed: number): RefereeClip[] {
         fault: 'none',
         expectedVerdict: 'clean',
         deductionAmount: 0,
-        masterJudgeNote: `Clean Kukkiwon execution: proper ${step.stanceRoman} weight distribution, exact ${step.targetZone} target height, and crisp kime.`,
+        masterJudgeNote: {
+          zh: `标准无误：${stanceZh} 步幅与重心准确，${techZh} 目标高度与寸劲规范。`,
+          en: `Clean Kukkiwon execution: proper ${step.stanceRoman} weight distribution, exact ${step.targetZone} target height, and crisp kime.`,
+          ko: `정확한 시연: ${step.stanceKo} 보폭·체중 배분 및 ${step.techniqueKo} 목표 높이와 절도가 국기원 표준에 부합함.`,
+        },
       };
     }
 
     if (verdict === 'minor') {
-      let fault: VisualFaultType = 'shallow-stance';
-      let note = `WT Accuracy (-0.1 Minor): Shallow ${step.stanceRoman} — stance width/length fell short of Kukkiwon specification and knee lacked full bend.`;
-
       if (step.isKihap) {
-        fault = 'missed-kihap';
-        note = `WT Accuracy/Expression (-0.1 Minor): Missing mandatory Kihap (기합) shout and flat energy on Move #${step.stepNumber}.`;
-      } else if (isKickTechnique(step.techniqueId)) {
-        fault = 'dropped-chamber';
-        note = `WT Accuracy (-0.1 Minor): Incomplete knee chamber and low extension arc on ${step.techniqueRoman}.`;
-      } else if ((clipIndex + seed) % 3 === 1) {
-        fault = 'off-balance-lean';
-        note = `WT Accuracy (-0.1 Minor): Visible upper-body lean and balance sway upon landing ${step.stanceRoman}.`;
-      } else if ((clipIndex + seed) % 3 === 2) {
-        fault = 'hesitation-pause';
-        note = `WT Accuracy (-0.1 Minor): Unnatural mid-motion tempo stutter / hesitation during transition into ${step.techniqueRoman}.`;
+        return {
+          clipIndex,
+          stepIndex,
+          step,
+          fault: 'missed-kihap',
+          expectedVerdict: 'minor',
+          deductionAmount: 0.1,
+          masterJudgeNote: {
+            zh: `WT 轻微扣分 (-0.1)：第 #${step.stepNumber} 动遗漏规定气合发声 (기합) 且精气神不足。`,
+            en: `WT Accuracy/Expression (-0.1 Minor): Missing mandatory Kihap (기합) shout and flat energy on Move #${step.stepNumber}.`,
+            ko: `WT 작은 감점 (-0.1): #${step.stepNumber} 동작 필수 기합 누락 및 기백 표현 부족.`,
+          },
+        };
       }
-
+      if ((clipIndex + seed) % 3 === 1) {
+        return {
+          clipIndex,
+          stepIndex,
+          step,
+          fault: 'off-balance',
+          expectedVerdict: 'minor',
+          deductionAmount: 0.1,
+          masterJudgeNote: {
+            zh: `WT 轻微扣分 (-0.1)：落步成 ${stanceZh} 时上体前倾晃动，核心失衡。`,
+            en: `WT Accuracy (-0.1 Minor): Visible upper-body lean and balance sway upon landing ${step.stanceRoman}.`,
+            ko: `WT 작은 감점 (-0.1): ${step.stanceKo} 착지 시 상체 기울어짐 및 중심 흔들림 발생.`,
+          },
+        };
+      }
+      if ((clipIndex + seed) % 3 === 2) {
+        return {
+          clipIndex,
+          stepIndex,
+          step,
+          fault: 'timing-rush',
+          expectedVerdict: 'minor',
+          deductionAmount: 0.1,
+          masterJudgeNote: {
+            zh: `WT 轻微扣分 (-0.1)：过渡至 ${techZh} 过程节奏急促顿挫，未充分完成蓄力。`,
+            en: `WT Accuracy (-0.1 Minor): Rushed/stuttered transition into ${step.techniqueRoman} with incomplete chamber.`,
+            ko: `WT 작은 감점 (-0.1): ${step.techniqueKo} 전환 시 리듬 조급 및 예비 동작 미흡.`,
+          },
+        };
+      }
       return {
         clipIndex,
         stepIndex,
         step,
-        fault,
+        fault: 'shallow-stance',
         expectedVerdict: 'minor',
         deductionAmount: 0.1,
-        masterJudgeNote: note,
+        masterJudgeNote: {
+          zh: `WT 轻微扣分 (-0.1)：${stanceZh} 步型过浅，前膝弯曲度与脚距未达国技院标准。`,
+          en: `WT Accuracy (-0.1 Minor): Shallow ${step.stanceRoman} — stance length fell short of Kukkiwon specification and knee lacked full bend.`,
+          ko: `WT 작은 감점 (-0.1): ${step.stanceKo} 보폭이 얕고 앞무릎 굽힘이 국기원 규격에 미달함.`,
+        },
       };
     }
 
     // Major (-0.3)
-    const majorOptions: Array<{ fault: VisualFaultType; note: string }> = [
-      {
-        fault: 'wrong-height-block',
-        note: `WT Accuracy (-0.3 Major): Severe target-zone error on ${step.techniqueRoman} — limb finished completely outside the ${step.targetZone.toUpperCase()} target band.`,
-      },
-      {
-        fault: 'wrong-direction',
-        note: `WT Accuracy (-0.3 Major): Wrong Yeonmuseon facing heading — athlete rotated over 60° off the official ${step.directionDeg}° line.`,
-      },
-      {
-        fault: 'wrong-hand-or-stance',
-        note: `WT Accuracy (-0.3 Major): Incorrect stance/limb execution — failed to establish ${step.stanceRoman} and inverted lead side on ${step.techniqueRoman}.`,
-      },
-    ];
-    const pickedMajor = majorOptions[(clipIndex + seed) % majorOptions.length];
-
+    const majorIdx = (clipIndex + seed) % 2;
+    if (majorIdx === 0) {
+      return {
+        clipIndex,
+        stepIndex,
+        step,
+        fault: 'wrong-height',
+        expectedVerdict: 'major',
+        deductionAmount: 0.3,
+        masterJudgeNote: {
+          zh: `WT 严重扣分 (-0.3)：${techZh} 目标高度区严重偏差，完全偏离规定区域。`,
+          en: `WT Accuracy (-0.3 Major): Severe target-zone error on ${step.techniqueRoman} — limb finished outside the ${step.targetZone.toUpperCase()} band.`,
+          ko: `WT 큰 감점 (-0.3): ${step.techniqueKo} 목표 높이 구역이 크게 이탈함.`,
+        },
+      };
+    }
     return {
       clipIndex,
       stepIndex,
       step,
-      fault: pickedMajor.fault,
+      fault: 'wrong-direction',
       expectedVerdict: 'major',
       deductionAmount: 0.3,
-      masterJudgeNote: pickedMajor.note,
+      masterJudgeNote: {
+        zh: `WT 严重扣分 (-0.3)：演武线朝向严重偏离，选手身体偏离规定的 ${step.directionDeg}° 方向超过 40°。`,
+        en: `WT Accuracy (-0.3 Major): Wrong Yeonmuseon heading — athlete rotated over 40° off the official ${step.directionDeg}° axis.`,
+        ko: `WT 큰 감점 (-0.3): 연무선 진행 방향(${step.directionDeg}°)에서 40° 이상 크게 벗어남.`,
+      },
     };
   });
 }
@@ -145,13 +199,16 @@ function buildRefereeSequence(form: PoomsaeForm, seed: number): RefereeClip[] {
 export const RefereeEyePanel: React.FC<RefereeEyePanelProps> = ({
   form,
   showBiomechanics,
-  cameraMode,
+  cameraPreset,
   onToggleBiomechanics,
-  onChangeCameraMode,
+  onChangeCameraPreset,
   onInspectClip,
   onStepStatusUpdate,
   onRecordJudgeCall,
 }) => {
+  const { locale, t } = useI18n();
+  const ui = POOMSAE_UI[locale];
+
   const [sessionSeed, setSessionSeed] = useState(1);
   const [clipIdx, setClipIdx] = useState(0);
   const [replayNonce, setReplayNonce] = useState(1);
@@ -163,7 +220,6 @@ export const RefereeEyePanel: React.FC<RefereeEyePanelProps> = ({
   const clips = useMemo(() => buildRefereeSequence(form, sessionSeed), [form, sessionSeed]);
   const activeClip = clips[Math.min(clipIdx, Math.max(0, clips.length - 1))];
 
-  // Reset when form switches
   useEffect(() => {
     setClipIdx(0);
     setVerdicts({});
@@ -174,7 +230,6 @@ export const RefereeEyePanel: React.FC<RefereeEyePanelProps> = ({
     onStepStatusUpdate({});
   }, [form.id, onStepStatusUpdate]);
 
-  // Push active clip + fault into PoomsaeCanvas whenever clip or replayNonce updates
   useEffect(() => {
     if (!activeClip) return;
     onInspectClip(activeClip.stepIndex, activeClip.fault, replayNonce);
@@ -202,7 +257,6 @@ export const RefereeEyePanel: React.FC<RefereeEyePanelProps> = ({
       setStreak(nextStreak);
       setXpSessionTotal((prev) => prev + xp);
 
-      // Update floor map status dots with revealed official truth
       const statuses: Record<number, StepResultBadge> = {};
       for (const c of clips) {
         if (nextVerdicts[c.clipIndex]) {
@@ -237,7 +291,6 @@ export const RefereeEyePanel: React.FC<RefereeEyePanelProps> = ({
     onStepStatusUpdate({});
   };
 
-  // Keyboard shortcuts for Referee Tablet (1 = Clean, 2 = Minor, 3 = Major, R = Replay, Enter/Space = Next)
   useEffect(() => {
     if (showSummary) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -269,17 +322,16 @@ export const RefereeEyePanel: React.FC<RefereeEyePanelProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [showSummary, currentCall, submitVerdict, handleNextClip]);
 
-  // Calibration Summary Stats powered by official WT evaluateRefereeCalibration
   const summaryStats = useMemo(() => {
     const officialFaults = clips.map((c) => c.expectedVerdict);
     const playerCalls = clips.map((c) => verdicts[c.clipIndex] ?? 'clean');
     const cal = evaluateRefereeCalibration(officialFaults, playerCalls);
     const rankTitle =
       cal.grade === 'S' || cal.grade === 'A'
-        ? 'WT International Class S Referee'
+        ? ui.refRankS
         : cal.grade === 'B'
-        ? 'National Poomsae Judge'
-        : 'Dojang Trainee Judge';
+        ? ui.refRankB
+        : ui.refRankD;
     return {
       exactMatches: cal.exactMatches,
       playerDed: cal.playerDeductionTotal,
@@ -289,7 +341,10 @@ export const RefereeEyePanel: React.FC<RefereeEyePanelProps> = ({
       scoreDelta: cal.scoreDelta,
       rankTitle,
     };
-  }, [clips, verdicts]);
+  }, [clips, verdicts, ui]);
+
+  const verdictLabel = (v: JudgeVerdict) =>
+    v === 'clean' ? ui.refClean : v === 'minor' ? ui.refMinor : ui.refMajor;
 
   if (!activeClip) return null;
 
@@ -303,7 +358,7 @@ export const RefereeEyePanel: React.FC<RefereeEyePanelProps> = ({
             </div>
             <div>
               <div className="text-[11px] uppercase tracking-[0.2em] text-[#F0B93A] font-bold">
-                WT Judge Calibration Complete
+                {ui.refCalComplete}
               </div>
               <h3 className="text-xl font-bold text-[#F5F2EB]">{summaryStats.rankTitle}</h3>
             </div>
@@ -312,7 +367,7 @@ export const RefereeEyePanel: React.FC<RefereeEyePanelProps> = ({
           <div className="flex items-center gap-3">
             <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F0B93A]/15 border border-[#F0B93A]/40 text-[#F0B93A] text-xs font-bold">
               <Sparkles className="w-3.5 h-3.5" />
-              <span>+{xpSessionTotal} XP Earned</span>
+              <span>+{xpSessionTotal} XP</span>
             </span>
             <button
               type="button"
@@ -320,46 +375,44 @@ export const RefereeEyePanel: React.FC<RefereeEyePanelProps> = ({
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#1E6BFF] hover:brightness-110 text-white text-xs font-bold transition-all cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>New 7-Move Evaluation</span>
+              <span>{ui.refNewEval}</span>
             </button>
           </div>
         </div>
 
-        {/* Calibration Metrics */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="rounded-xl p-3.5 bg-[#0A0E17] border border-white/10">
-            <div className="text-[10px] uppercase tracking-wider text-[#A9B2C3]">Calibration Accuracy</div>
+            <div className="text-[10px] uppercase tracking-wider text-[#A9B2C3]">{ui.refCalAcc}</div>
             <div className="font-score text-3xl font-extrabold text-[#22C58B] mt-1">
               {summaryStats.accuracyPct}%
             </div>
             <div className="text-xs text-[#A9B2C3]">
-              {summaryStats.exactMatches} / {clips.length} exact calls matching Master Judge
+              {summaryStats.exactMatches}/{clips.length} {ui.refExactCalls}
             </div>
           </div>
           <div className="rounded-xl p-3.5 bg-[#0A0E17] border border-white/10">
-            <div className="text-[10px] uppercase tracking-wider text-[#A9B2C3]">Your Total Deductions</div>
+            <div className="text-[10px] uppercase tracking-wider text-[#A9B2C3]">{ui.refYourDed}</div>
             <div className="font-score text-3xl font-extrabold text-[#F0B93A] mt-1">
               -{summaryStats.playerDed.toFixed(1)}
             </div>
             <div className="text-xs text-[#A9B2C3]">
-              Simulated Accuracy: {(4.0 - summaryStats.playerDed).toFixed(2)} / 4.00
+              {ui.refSimAcc}: {(4.0 - summaryStats.playerDed).toFixed(2)} / 4.00
             </div>
           </div>
           <div className="rounded-xl p-3.5 bg-[#0A0E17] border border-white/10">
-            <div className="text-[10px] uppercase tracking-wider text-[#A9B2C3]">Official Master Judge</div>
+            <div className="text-[10px] uppercase tracking-wider text-[#A9B2C3]">{ui.refOfficialDed}</div>
             <div className="font-score text-3xl font-extrabold text-[#4C8DFF] mt-1">
               -{summaryStats.masterDed.toFixed(1)}
             </div>
             <div className="text-xs text-[#A9B2C3]">
-              Official Accuracy: {(4.0 - summaryStats.masterDed).toFixed(2)} / 4.00
+              {ui.refOffAcc}: {(4.0 - summaryStats.masterDed).toFixed(2)} / 4.00
             </div>
           </div>
         </div>
 
-        {/* Audit List */}
         <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
           {clips.map((c) => {
-            const picked = verdicts[c.clipIndex];
+            const picked = verdicts[c.clipIndex] ?? 'clean';
             const ok = picked === c.expectedVerdict;
             return (
               <div
@@ -374,17 +427,17 @@ export const RefereeEyePanel: React.FC<RefereeEyePanelProps> = ({
                   )}
                   <div className="min-w-0">
                     <div className="font-semibold text-[#F5F2EB]">
-                      Clip {c.clipIndex + 1} · Move #{c.step.stepNumber} ({c.step.techniqueRoman})
+                      #{c.clipIndex + 1} · Move #{c.step.stepNumber} ({getStepTechniqueLabel(c.step, locale)})
                     </div>
-                    <div className="text-[11px] text-[#A9B2C3]">{c.masterJudgeNote}</div>
+                    <div className="text-[11px] text-[#A9B2C3]">{c.masterJudgeNote[locale]}</div>
                   </div>
                 </div>
                 <div className="text-right shrink-0 font-score text-[11px]">
                   <div className="text-[#A9B2C3]">
-                    You: <strong className="uppercase text-[#F5F2EB]">{picked}</strong>
+                    {ui.refYouCalled}: <strong className="text-[#F5F2EB]">{verdictLabel(picked)}</strong>
                   </div>
                   <div className="text-[#F0B93A]">
-                    WT: <strong className="uppercase">{c.expectedVerdict}</strong>
+                    WT: <strong>{verdictLabel(c.expectedVerdict)}</strong>
                   </div>
                 </div>
               </div>
@@ -397,23 +450,25 @@ export const RefereeEyePanel: React.FC<RefereeEyePanelProps> = ({
 
   return (
     <div className="hud-card rounded-2xl p-4 border border-[#F0B93A]/30 space-y-4">
-      {/* Header Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-[#F0B93A]/15 border border-[#F0B93A]/40 text-[#F0B93A]">
             <Gavel className="w-4.5 h-4.5" />
           </span>
           <div>
-            <div className="text-[11px] font-bold uppercase tracking-widest text-[#F0B93A]">
-              WT International Referee Tablet · 심판 평가
+            <div className="text-[11px] font-bold uppercase tracking-widest text-[#F0B93A] flex items-center gap-1.5 flex-wrap">
+              <span>{ui.refHeader}</span>
+              <KoreanTerm hangul="심판" size="xs" variant="inline" />
             </div>
             <div className="text-xs text-[#A9B2C3]">
-              Clip <strong className="font-score text-[#F5F2EB]">{clipIdx + 1} / {clips.length}</strong> · Inspect the athlete above against official Kukkiwon specs!
+              <strong className="font-score text-[#F5F2EB] mr-1.5">
+                {clipIdx + 1}/{clips.length}
+              </strong>
+              {ui.refSub}
             </div>
           </div>
         </div>
 
-        {/* Inspection Tools */}
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
@@ -421,7 +476,7 @@ export const RefereeEyePanel: React.FC<RefereeEyePanelProps> = ({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1E6BFF]/20 hover:bg-[#1E6BFF]/30 border border-[#1E6BFF]/45 text-[#93C5FD] text-xs font-semibold cursor-pointer"
           >
             <Play className="w-3.5 h-3.5 fill-current" />
-            <span>Replay [R]</span>
+            <span>{ui.refReplay}</span>
           </button>
 
           <button
@@ -434,47 +489,65 @@ export const RefereeEyePanel: React.FC<RefereeEyePanelProps> = ({
             }`}
           >
             <Eye className="w-3.5 h-3.5" />
-            <span>Judge Sight</span>
+            <span>{ui.refJudgeSight}</span>
           </button>
 
           <button
             type="button"
             onClick={() =>
-              onChangeCameraMode(cameraMode === 'three-quarter' ? 'side-profile' : 'three-quarter')
+              onChangeCameraPreset(cameraPreset === 'side-bio' ? 'dojang-34' : 'side-bio')
             }
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/10 border border-white/10 text-xs font-semibold text-[#F5F2EB] cursor-pointer"
           >
             <Camera className="w-3.5 h-3.5 text-[#F0B93A]" />
-            <span>{cameraMode === 'three-quarter' ? '3/4 View' : 'Side Profile'}</span>
+            <span>
+              {cameraPreset === 'side-bio' ? t('poomsae.camSide') : t('poomsae.camDojang34')}
+            </span>
           </button>
         </div>
       </div>
 
-      {/* Official Kukkiwon Expected Spec Box */}
+      {/* Expected Standard Box */}
       <div className="rounded-xl p-3.5 bg-[#0A0E17] border border-white/10 flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-0.5">
+        <div className="space-y-1">
           <div className="text-[10px] uppercase tracking-widest text-[#4C8DFF] font-bold">
-            Expected Standard — Move #{activeClip.step.stepNumber}
+            {ui.refExpectedTitle} — #{activeClip.step.stepNumber}
           </div>
-          <div className="text-sm font-bold text-[#F5F2EB]">
-            {activeClip.step.stanceRoman} ({activeClip.step.stanceEn}) + {activeClip.step.techniqueRoman} ({activeClip.step.techniqueEn})
+          <div className="text-sm font-bold text-[#F5F2EB] flex items-center gap-2 flex-wrap">
+            <span>
+              {getStepStanceLabel(activeClip.step, locale)} +{' '}
+              {getStepTechniqueLabel(activeClip.step, locale)}
+            </span>
+            <KoreanTerm hangul={activeClip.step.stanceKo} size="xs" variant="badge" />
+            <KoreanTerm hangul={activeClip.step.techniqueKo} size="xs" variant="badge" />
           </div>
           <div className="text-xs text-[#A9B2C3] flex flex-wrap items-center gap-2">
-            <span>Target Zone: <strong className="text-[#F5F2EB] uppercase">{activeClip.step.targetZone}</strong></span>
+            <span>
+              {ui.targetZoneWord}:{' '}
+              <strong className="text-[#F5F2EB]">
+                {getTargetZoneMeta(activeClip.step.targetZone, locale).label}
+              </strong>
+            </span>
             <span>•</span>
-            <span>Heading: <strong className="font-score text-[#F5F2EB]">{activeClip.step.directionDeg}°</strong></span>
+            <span>
+              {ui.heading}: <strong className="font-score text-[#F5F2EB]">{activeClip.step.directionDeg}°</strong>
+            </span>
             <span>•</span>
-            <span>Lead: <strong className="text-[#F5F2EB] uppercase">{activeClip.step.handOrFoot}</strong></span>
+            <span>
+              {ui.limbWord}:{' '}
+              <strong className="text-[#F5F2EB]">
+                {getLimbLabel(activeClip.step.handOrFoot, locale)}
+              </strong>
+            </span>
             {activeClip.step.isKihap && (
               <>
                 <span>•</span>
-                <span className="text-[#F0B93A] font-bold">Mandatory KIHAP (기합)!</span>
+                <span className="text-[#F0B93A] font-bold">{ui.refMandatoryKihap}</span>
               </>
             )}
           </div>
         </div>
 
-        {/* Clip Progress Dots */}
         <div className="flex items-center gap-1.5">
           {clips.map((c, idx) => {
             const v = verdicts[c.clipIndex];
@@ -499,7 +572,7 @@ export const RefereeEyePanel: React.FC<RefereeEyePanelProps> = ({
         </div>
       </div>
 
-      {/* Verdict Controls OR Instant Master Judge Ruling */}
+      {/* Verdict Buttons or Ruling Reveal */}
       {!currentCall ? (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <button
@@ -510,15 +583,13 @@ export const RefereeEyePanel: React.FC<RefereeEyePanelProps> = ({
             <div className="flex items-center justify-between">
               <span className="text-sm font-extrabold text-[#6EE7B7] flex items-center gap-1.5">
                 <ShieldCheck className="w-4 h-4" />
-                <span>CLEAN</span>
+                <span>{ui.refClean}</span>
               </span>
               <kbd className="px-2 py-0.5 rounded bg-black/40 font-score text-xs text-[#6EE7B7]">
                 1 · 0.0
               </kbd>
             </div>
-            <div className="text-[11px] text-[#A9B2C3] mt-1">
-              Proper stance geometry, correct height zone, balanced kime.
-            </div>
+            <div className="text-[11px] text-[#A9B2C3] mt-1">{ui.refCleanDesc}</div>
           </button>
 
           <button
@@ -527,14 +598,12 @@ export const RefereeEyePanel: React.FC<RefereeEyePanelProps> = ({
             className="group rounded-2xl p-4 bg-[#F0B93A]/10 hover:bg-[#F0B93A]/20 border border-[#F0B93A]/50 transition-all cursor-pointer text-left active:scale-[0.98]"
           >
             <div className="flex items-center justify-between">
-              <span className="text-sm font-extrabold text-[#FDE08B]">MINOR FAULT</span>
+              <span className="text-sm font-extrabold text-[#FDE08B]">{ui.refMinor}</span>
               <kbd className="px-2 py-0.5 rounded bg-black/40 font-score text-xs text-[#F0B93A]">
                 2 · -0.1
               </kbd>
             </div>
-            <div className="text-[11px] text-[#A9B2C3] mt-1">
-              Shallow stance, wobble/lean, low chamber, hesitation, or missed Kihap.
-            </div>
+            <div className="text-[11px] text-[#A9B2C3] mt-1">{ui.refMinorDesc}</div>
           </button>
 
           <button
@@ -543,14 +612,12 @@ export const RefereeEyePanel: React.FC<RefereeEyePanelProps> = ({
             className="group rounded-2xl p-4 bg-[#E63946]/10 hover:bg-[#E63946]/20 border border-[#E63946]/50 transition-all cursor-pointer text-left active:scale-[0.98]"
           >
             <div className="flex items-center justify-between">
-              <span className="text-sm font-extrabold text-[#FF858E]">MAJOR FAULT</span>
+              <span className="text-sm font-extrabold text-[#FF858E]">{ui.refMajor}</span>
               <kbd className="px-2 py-0.5 rounded bg-black/40 font-score text-xs text-[#FF858E]">
                 3 · -0.3
               </kbd>
             </div>
-            <div className="text-[11px] text-[#A9B2C3] mt-1">
-              Wrong target height zone, wrong compass direction, or wrong stance/limb.
-            </div>
+            <div className="text-[11px] text-[#A9B2C3] mt-1">{ui.refMajorDesc}</div>
           </button>
         </div>
       ) : (
@@ -570,10 +637,10 @@ export const RefereeEyePanel: React.FC<RefereeEyePanelProps> = ({
             <div className="space-y-1">
               <div className="text-sm font-bold text-[#F5F2EB]">
                 {currentCall === activeClip.expectedVerdict
-                  ? `Exact WT Judge Calibration! (${activeClip.expectedVerdict.toUpperCase()} · -${activeClip.deductionAmount.toFixed(1)})`
-                  : `Master Judge Ruled: ${activeClip.expectedVerdict.toUpperCase()} (-${activeClip.deductionAmount.toFixed(1)}) — You called ${currentCall.toUpperCase()}`}
+                  ? `${ui.refExactMatch} (${verdictLabel(activeClip.expectedVerdict)} · -${activeClip.deductionAmount.toFixed(1)})`
+                  : `${ui.refMismatch}: ${verdictLabel(activeClip.expectedVerdict)} (-${activeClip.deductionAmount.toFixed(1)}) — ${ui.refYouCalled}: ${verdictLabel(currentCall)}`}
               </div>
-              <div className="text-xs text-[#F5F2EB]/85">{activeClip.masterJudgeNote}</div>
+              <div className="text-xs text-[#F5F2EB]/85">{activeClip.masterJudgeNote[locale]}</div>
             </div>
           </div>
 
@@ -582,7 +649,7 @@ export const RefereeEyePanel: React.FC<RefereeEyePanelProps> = ({
             onClick={handleNextClip}
             className="px-5 py-2.5 rounded-xl bg-[#F0B93A] hover:brightness-110 text-[#090C12] text-xs font-extrabold transition-all cursor-pointer shrink-0"
           >
-            {clipIdx + 1 >= clips.length ? 'View Calibration Report →' : 'Next Clip [Enter] →'}
+            {clipIdx + 1 >= clips.length ? ui.refViewReport : ui.refNextClip}
           </button>
         </div>
       )}

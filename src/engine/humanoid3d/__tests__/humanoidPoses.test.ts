@@ -1,0 +1,355 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { POOMSAE_LIST, CANONICAL_STANCE_IDS } from '../../../data/poomsae';
+import type {
+  CombatAttackId,
+  FeintId,
+  FootworkId,
+  KyorugiTechniqueId,
+  PoomsaeFaultType,
+} from '../../../types/taekwondo';
+import {
+  BurstParticles3D,
+  CAMERA_PRESETS,
+  KYORUGI_IDLE_GUARD_POSE,
+  RibbonTrail3D,
+  STANCE_BASES_3D,
+  blendPoses,
+  computeJointPositionsFK,
+  createNeutralPose,
+  createOrbitCameraController,
+  createTaekwondoHumanoid,
+  getKyorugiFighterPose3D,
+  getPoomsaeStepPose3D,
+  mirrorPose,
+  validatePoseFinite,
+} from '../index';
+
+describe('Humanoid3D Pose Math & Forward Kinematics', () => {
+  it('mirrorPose is an exact involution across all 24+ joints', () => {
+    const sample = getPoomsaeStepPose3D(
+      {
+        stanceId: 'ap-kubi',
+        techniqueId: 'arae-makgi',
+        handOrFoot: 'left',
+        targetZone: 'low',
+      },
+      0.65
+    );
+    const doubled = mirrorPose(mirrorPose(sample));
+    expect(validatePoseFinite(doubled).valid).toBe(true);
+    expect(doubled.pelvisPos[0]).toBeCloseTo(sample.pelvisPos[0], 6);
+    expect(doubled.pelvisRot[1]).toBeCloseTo(sample.pelvisRot[1], 6);
+    expect(doubled.shoulderL[0]).toBeCloseTo(sample.shoulderL[0], 6);
+    expect(doubled.elbowL[1]).toBeCloseTo(sample.elbowL[1], 6);
+    expect(doubled.hipR[2]).toBeCloseTo(sample.hipR[2], 6);
+    expect(doubled.handPoseL).toBe(sample.handPoseL);
+  });
+
+  it('blendPoses hits exact boundaries at t=0 and t=1', () => {
+    const a = STANCE_BASES_3D['naranhi-seogi'];
+    const b = STANCE_BASES_3D['ap-kubi'];
+    const at0 = blendPoses(a, b, 0);
+    const at1 = blendPoses(a, b, 1);
+    expect(at0.pelvisPos[1]).toBeCloseTo(a.pelvisPos[1], 6);
+    expect(at1.pelvisPos[1]).toBeCloseTo(b.pelvisPos[1], 6);
+    expect(at1.kneeL[0]).toBeCloseTo(b.kneeL[0], 6);
+  });
+
+  it('pure-math FK matches Three.js scene graph joint world positions within 1mm', () => {
+    const rig = createTaekwondoHumanoid({
+      mode: 'poomsae',
+      beltPrimary: '#111827',
+      danBars: 3,
+      collarStyle: 'black',
+    });
+    const pose = getPoomsaeStepPose3D(
+      {
+        stanceId: 'ap-kubi',
+        techniqueId: 'momtong-jireugi',
+        handOrFoot: 'right',
+        targetZone: 'middle',
+      },
+      0.75
+    );
+    rig.applyPose(pose, 1 / 60);
+    const fk = computeJointPositionsFK(pose);
+
+    for (const joint of [
+      'pelvis',
+      'head',
+      'handTipL',
+      'handTipR',
+      'kneeL',
+      'kneeR',
+      'ankleL',
+      'ankleR',
+      'toeTipL',
+      'toeTipR',
+    ] as const) {
+      const world = rig.getJointWorldPosition(joint);
+      expect(world.x).toBeCloseTo(fk[joint][0], 3);
+      expect(world.y).toBeCloseTo(fk[joint][1], 3);
+      expect(world.z).toBeCloseTo(fk[joint][2], 3);
+    }
+
+    rig.dispose();
+  });
+});
+
+describe('Poomsae 3D Biomechanical Poses (All 17 Forms / 310+ Steps)', () => {
+  it('produces 0 NaN/infinite joints across EVERY form, EVERY step, and phases 0.0 / 0.5 / 1.0', () => {
+    expect(POOMSAE_LIST.length).toBe(17);
+    let totalEvaluated = 0;
+
+    for (const form of POOMSAE_LIST) {
+      for (const step of form.steps) {
+        for (const phase of [0.0, 0.25, 0.5, 0.75, 1.0]) {
+          const pose = getPoomsaeStepPose3D(step, phase);
+          const check = validatePoseFinite(pose);
+          expect(check.valid, `${form.id} step #${step.stepNumber} phase=${phase}: ${check.invalidFields.join(',')}`).toBe(true);
+          expect(pose.pelvisPos[1]).toBeGreaterThan(0.35);
+          expect(pose.pelvisPos[1]).toBeLessThan(1.65);
+          totalEvaluated++;
+        }
+      }
+    }
+
+    expect(totalEvaluated).toBeGreaterThanOrEqual(1500);
+  });
+
+  it('maintains authentic Kukkiwon stance biomechanics across all 15 canonical stances', () => {
+    for (const stanceId of CANONICAL_STANCE_IDS) {
+      const pose = STANCE_BASES_3D[stanceId];
+      expect(validatePoseFinite(pose).valid).toBe(true);
+      const fk = computeJointPositionsFK(pose);
+      const minFootY = Math.min(
+        fk.heelL[1],
+        fk.toeTipL[1],
+        fk.heelR[1],
+        fk.toeTipR[1]
+      );
+      // Every stance must rest flush on the floor (within 1.5cm tolerance)
+      expect(minFootY).toBeGreaterThanOrEqual(-0.02);
+      expect(minFootY).toBeLessThanOrEqual(0.03);
+    }
+
+    // Ap-kubi lowers pelvis noticeably compared to Naranhi-seogi & stretches legs long
+    const naranhi = STANCE_BASES_3D['naranhi-seogi'];
+    const apKubi = STANCE_BASES_3D['ap-kubi'];
+    expect(apKubi.pelvisPos[1]).toBeLessThan(naranhi.pelvisPos[1] - 0.08);
+    const apKubiFK = computeJointPositionsFK(apKubi);
+    const stanceSpanZ = Math.abs(apKubiFK.ankleL[2] - apKubiFK.ankleR[2]);
+    expect(stanceSpanZ).toBeGreaterThan(0.62);
+
+    // Beom-seogi visibly lifts front heel above front toe tip!
+    const beomFK = computeJointPositionsFK(STANCE_BASES_3D['beom-seogi']);
+    expect(beomFK.heelL[1]).toBeGreaterThan(beomFK.toeTipL[1] + 0.05);
+
+    // Hakdari-seogi raises right foot clearly off the floor while left stays planted!
+    const craneFK = computeJointPositionsFK(STANCE_BASES_3D['hakdari-seogi']);
+    expect(craneFK.ankleR[1]).toBeGreaterThan(0.38);
+    expect(craneFK.heelL[1]).toBeLessThan(0.05);
+
+    // Juchum-seogi spreads feet wide laterally
+    const horseFK = computeJointPositionsFK(STANCE_BASES_3D['juchum-seogi']);
+    expect(Math.abs(horseFK.ankleL[0] - horseFK.ankleR[0])).toBeGreaterThan(0.55);
+  });
+
+  it('applies visible finite 3D distortions for every Referee Eye PoomsaeFaultType', () => {
+    // Pick an Ap-kubi step so shallow-stance knee straightening is crystal clear!
+    const sampleStep =
+      POOMSAE_LIST[0].steps.find((s) => s.stanceId === 'ap-kubi') ?? POOMSAE_LIST[0].steps[2];
+    const clean = getPoomsaeStepPose3D(sampleStep, 0.8, 'none');
+    const faults: PoomsaeFaultType[] = [
+      'shallow-stance',
+      'wrong-height',
+      'off-balance',
+      'wrong-direction',
+      'missed-kihap',
+      'timing-rush',
+    ];
+
+    for (const fault of faults) {
+      const distorted = getPoomsaeStepPose3D(sampleStep, 0.8, fault);
+      expect(validatePoseFinite(distorted).valid).toBe(true);
+      const diff =
+        Math.abs(distorted.pelvisPos[1] - clean.pelvisPos[1]) +
+        Math.abs(distorted.pelvisRot[1] - clean.pelvisRot[1]) +
+        Math.abs(distorted.pelvisRot[2] - clean.pelvisRot[2]) +
+        Math.abs(distorted.kneeL[0] - clean.kneeL[0]) +
+        Math.abs(distorted.kneeR[0] - clean.kneeR[0]) +
+        Math.abs(distorted.shoulderL[0] - clean.shoulderL[0]) +
+        Math.abs(distorted.spineUpper[0] - clean.spineUpper[0]) +
+        Math.abs(distorted.elbowL[0] - clean.elbowL[0]);
+      expect(diff, `Fault ${fault} must visibly alter joint pose`).toBeGreaterThan(0.05);
+    }
+  });
+});
+
+describe('Kyorugi 3D Combat Poses (9 Footworks, 3 Feints, 3-Zone Blocks, All Attacks)', () => {
+  const footworks: FootworkId[] = [
+    'forward-slide-1',
+    'forward-slide-2',
+    'back-slide-1',
+    'back-slide-2',
+    'forward-step',
+    'back-step',
+    'switch-hop',
+    'diag-advance',
+    'diag-retreat',
+  ];
+
+  const feints: FeintId[] = ['bounce-feint', 'knee-feint', 'shoulder-feint'];
+
+  const blocks = ['block-high', 'block-mid', 'block-low', 'just-block'] as const;
+
+  const attacks: (CombatAttackId | KyorugiTechniqueId)[] = [
+    'punch',
+    'ap-chagi',
+    'cut-kick',
+    'dollyeo-chagi',
+    'body-kick',
+    'double-roundhouse',
+    'naeryeo-chagi',
+    'head-kick',
+    'dwit-chagi',
+    'turn-body-kick',
+    'tornado-kick',
+    'dwi-huryeo-chagi',
+    'turn-head-kick',
+  ];
+
+  const specials = ['fighting-idle', 'hitstun', 'knockdown', 'victory', 'bow'] as const;
+
+  it('produces 0 NaN/infinite joints across EVERY Kyorugi move, stance side & phase', () => {
+    const allActions = [...footworks, ...feints, ...blocks, ...attacks, ...specials];
+    for (const action of allActions) {
+      for (const stanceSide of ['left', 'right'] as const) {
+        for (const phase of [0.0, 0.25, 0.5, 0.75, 1.0]) {
+          const pose = getKyorugiFighterPose3D({
+            action,
+            phase,
+            timeSec: phase * 2.5,
+            stanceSide,
+            justBlock: action === 'just-block',
+            hitZone: action === 'hitstun' ? 'head' : null,
+          });
+          const check = validatePoseFinite(pose);
+          expect(check.valid, `${action} (${stanceSide}) phase=${phase}: ${check.invalidFields.join(',')}`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('produces distinct realistic 3-zone blocking heights (High > Mid > Low)', () => {
+    const highFK = computeJointPositionsFK(getKyorugiFighterPose3D({ action: 'block-high', phase: 0.5 }));
+    const midFK = computeJointPositionsFK(getKyorugiFighterPose3D({ action: 'block-mid', phase: 0.5 }));
+    const lowFK = computeJointPositionsFK(getKyorugiFighterPose3D({ action: 'block-low', phase: 0.5 }));
+
+    expect(highFK.wristL[1]).toBeGreaterThan(midFK.wristL[1] + 0.18);
+    expect(midFK.wristL[1]).toBeGreaterThan(lowFK.wristL[1] + 0.20);
+  });
+
+  it('produces genuine 3D kick elevation, hip spin, knee-feint lift, and switch-hop air time', () => {
+    const idleY = KYORUGI_IDLE_GUARD_POSE.pelvisPos[1];
+
+    // Switch-hop gets airborne at mid-phase
+    const hopMid = getKyorugiFighterPose3D({ action: 'switch-hop', phase: 0.5 });
+    expect(hopMid.pelvisPos[1]).toBeGreaterThan(idleY + 0.10);
+
+    // Knee feint visibly chambers lead left knee off the floor
+    const kneeFeintFK = computeJointPositionsFK(getKyorugiFighterPose3D({ action: 'knee-feint', phase: 0.45 }));
+    expect(kneeFeintFK.kneeL[1]).toBeGreaterThan(0.88);
+    expect(kneeFeintFK.ankleL[1]).toBeGreaterThan(0.35);
+
+    // Dollyeo-chagi raises kicking foot to torso height (>0.95m)
+    const dollyeoFK = computeJointPositionsFK(getKyorugiFighterPose3D({ action: 'dollyeo-chagi', phase: 0.52 }));
+    expect(dollyeoFK.ankleR[1]).toBeGreaterThan(0.95);
+
+    // Naeryeo-chagi / head-kick reaches sky-high head elevation (>1.40m)
+    const headKickFK = computeJointPositionsFK(getKyorugiFighterPose3D({ action: 'naeryeo-chagi', phase: 0.36 }));
+    expect(headKickFK.ankleR[1]).toBeGreaterThan(1.40);
+
+    // Dwit-chagi executes genuine ~180° spinning pelvis rotation
+    const dwitPose = getKyorugiFighterPose3D({ action: 'dwit-chagi', phase: 0.56 });
+    expect(Math.abs(dwitPose.pelvisRot[1])).toBeGreaterThan(2.5);
+
+    // Dwi-huryeo-chagi sweeps high past head level during spinning hook
+    const hookFK = computeJointPositionsFK(getKyorugiFighterPose3D({ action: 'dwi-huryeo-chagi', phase: 0.46 }));
+    expect(hookFK.ankleR[1]).toBeGreaterThan(1.20);
+  });
+});
+
+describe('3D Rig Controller & Scene Utilities (Headless Three.js Verification)', () => {
+  it('constructs both Poomsae & Kyorugi rigs, updates striped/Dan belts, flashes PSS, and disposes cleanly', () => {
+    const poomsaeRig = createTaekwondoHumanoid({
+      mode: 'poomsae',
+      collarStyle: 'white',
+      beltPrimary: '#F3F4F6',
+      beltStripe: '#FACC15', // 9th Geup White-Yellow stripe
+    });
+
+    const chungRig = createTaekwondoHumanoid({
+      mode: 'kyorugi',
+      corner: 'chung',
+      collarStyle: 'black',
+      beltPrimary: '#111827',
+      danBars: 4,
+    });
+
+    const hongRig = createTaekwondoHumanoid({
+      mode: 'kyorugi',
+      corner: 'hong',
+      collarStyle: 'poom',
+      beltPrimary: '#DC2626',
+      beltSecondary: '#111827',
+    });
+
+    expect(poomsaeRig.root.children.length).toBeGreaterThan(0);
+    expect(chungRig.root.children.length).toBeGreaterThan(0);
+    expect(hongRig.root.children.length).toBeGreaterThan(0);
+
+    // Exercise belt updates, hit flashes & spring tail simulation over multiple frames
+    poomsaeRig.setBelt({ primary: '#111827', danBars: 5, collarStyle: 'black' });
+    chungRig.triggerHitFlash('body', 1.2);
+    hongRig.triggerHitFlash('head', 1.5);
+
+    for (let i = 0; i < 6; i++) {
+      poomsaeRig.applyPose(createNeutralPose(), 1 / 60);
+      chungRig.applyPose(getKyorugiFighterPose3D({ action: 'dollyeo-chagi', phase: i / 5 }), 1 / 60);
+      hongRig.applyPose(getKyorugiFighterPose3D({ action: 'hitstun', phase: i / 5, hitZone: 'head' }), 1 / 60);
+    }
+
+    const footPos = chungRig.getJointWorldPosition('toeTipR');
+    expect(Number.isFinite(footPos.x) && Number.isFinite(footPos.y) && Number.isFinite(footPos.z)).toBe(true);
+
+    // Exercise RibbonTrail3D, BurstParticles3D & OrbitCameraController in headless Node
+    const trail = new RibbonTrail3D({ color: '#38bdf8' });
+    trail.pushPoint(new THREE.Vector3(0, 0.8, 0));
+    trail.pushPoint(new THREE.Vector3(0.3, 1.1, 0.4));
+    trail.pushPoint(new THREE.Vector3(0.5, 1.2, 0.7));
+    trail.update(1 / 60);
+    trail.dispose();
+
+    const particles = new BurstParticles3D();
+    particles.emitImpact(new THREE.Vector3(0, 1.2, 0), '#f59e0b', 10);
+    particles.emitKihapRing(new THREE.Vector3(0, 0.1, 0), '#38bdf8');
+    particles.emitFootDust(new THREE.Vector3(0, 0, 0));
+    particles.update(1 / 60);
+    particles.dispose();
+
+    const camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 100);
+    const orbit = createOrbitCameraController(camera, null, { initialPreset: 'dojang-34' });
+    for (const preset of Object.keys(CAMERA_PRESETS) as (keyof typeof CAMERA_PRESETS)[]) {
+      orbit.setPreset(preset, true);
+      orbit.update(1 / 60);
+      expect(Number.isFinite(camera.position.x)).toBe(true);
+    }
+    orbit.dispose();
+
+    poomsaeRig.dispose();
+    chungRig.dispose();
+    hongRig.dispose();
+  });
+});

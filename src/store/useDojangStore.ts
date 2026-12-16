@@ -10,13 +10,17 @@ import type {
   AudioSettings,
   BeltRankId,
   DojangState,
+  DrillCompletionRecord,
   KyorugiMatchRecord,
+  Locale,
+  MatchReplayRecording,
   PoomsaeScoreBreakdown,
   SimsaCertificate,
 } from '../types/taekwondo';
 import { soundEngine } from '../audio/soundEngine';
 
-const STORAGE_KEY = 'kukkiwon_neo_dojang_state_v1';
+const STORAGE_KEY = 'kukkiwon_neo_dojang_state_v2';
+const LEGACY_STORAGE_KEY = 'kukkiwon_neo_dojang_state_v1';
 
 export const BELT_ORDER: BeltRankId[] = [
   '10-geup',
@@ -40,15 +44,22 @@ export const BELT_ORDER: BeltRankId[] = [
   '9-dan',
 ];
 
+export const GEUP_BELT_IDS: BeltRankId[] = BELT_ORDER.slice(0, 10);
+export const DAN_BELT_IDS: BeltRankId[] = BELT_ORDER.slice(10);
+
 export interface BeltVisualSpec {
   id: BeltRankId;
   order: number;
+  tier: 'geup' | 'dan';
   shortName: string;
+  shortNameZh: string;
   englishName: string;
+  chineseName: string;
   koreanName: string;
   primaryColor: string;
   secondaryColor?: string;
   stripeColor?: string;
+  stripeStyle: 'solid' | 'center-stripe' | 'half-split' | 'dan-bars';
   danBars?: number;
   dobokCollar: 'white' | 'poom' | 'black';
   requiredXP: number;
@@ -59,10 +70,14 @@ export const BELT_VISUALS: Record<BeltRankId, BeltVisualSpec> = {
   '10-geup': {
     id: '10-geup',
     order: 0,
+    tier: 'geup',
     shortName: '10th Geup',
+    shortNameZh: '10级',
     englishName: 'White Belt',
+    chineseName: '白带',
     koreanName: '10급 흰띠',
     primaryColor: '#F3F4F6',
+    stripeStyle: 'solid',
     dobokCollar: 'white',
     requiredXP: 0,
     nextPoomsaeId: 'taegeuk-1',
@@ -70,11 +85,15 @@ export const BELT_VISUALS: Record<BeltRankId, BeltVisualSpec> = {
   '9-geup': {
     id: '9-geup',
     order: 1,
+    tier: 'geup',
     shortName: '9th Geup',
-    englishName: 'White-Yellow Stripe',
+    shortNameZh: '9级',
+    englishName: 'White-Yellow Belt',
+    chineseName: '白黄带',
     koreanName: '9급 흰노랑띠',
     primaryColor: '#F3F4F6',
     stripeColor: '#FACC15',
+    stripeStyle: 'center-stripe',
     dobokCollar: 'white',
     requiredXP: 250,
     nextPoomsaeId: 'taegeuk-1',
@@ -82,10 +101,14 @@ export const BELT_VISUALS: Record<BeltRankId, BeltVisualSpec> = {
   '8-geup': {
     id: '8-geup',
     order: 2,
+    tier: 'geup',
     shortName: '8th Geup',
+    shortNameZh: '8级',
     englishName: 'Yellow Belt',
+    chineseName: '黄带',
     koreanName: '8급 노랑띠',
     primaryColor: '#FACC15',
+    stripeStyle: 'solid',
     dobokCollar: 'white',
     requiredXP: 550,
     nextPoomsaeId: 'taegeuk-2',
@@ -93,11 +116,15 @@ export const BELT_VISUALS: Record<BeltRankId, BeltVisualSpec> = {
   '7-geup': {
     id: '7-geup',
     order: 3,
+    tier: 'geup',
     shortName: '7th Geup',
-    englishName: 'Yellow-Green Stripe',
+    shortNameZh: '7级',
+    englishName: 'Yellow-Green Belt',
+    chineseName: '黄绿带',
     koreanName: '7급 노랑초록띠',
     primaryColor: '#FACC15',
-    stripeColor: '#22C55E',
+    stripeColor: '#16A34A',
+    stripeStyle: 'center-stripe',
     dobokCollar: 'white',
     requiredXP: 900,
     nextPoomsaeId: 'taegeuk-3',
@@ -105,10 +132,14 @@ export const BELT_VISUALS: Record<BeltRankId, BeltVisualSpec> = {
   '6-geup': {
     id: '6-geup',
     order: 4,
+    tier: 'geup',
     shortName: '6th Geup',
+    shortNameZh: '6级',
     englishName: 'Green Belt',
+    chineseName: '绿带',
     koreanName: '6급 초록띠',
     primaryColor: '#16A34A',
+    stripeStyle: 'solid',
     dobokCollar: 'white',
     requiredXP: 1350,
     nextPoomsaeId: 'taegeuk-4',
@@ -116,11 +147,15 @@ export const BELT_VISUALS: Record<BeltRankId, BeltVisualSpec> = {
   '5-geup': {
     id: '5-geup',
     order: 5,
+    tier: 'geup',
     shortName: '5th Geup',
-    englishName: 'Green-Blue Stripe',
+    shortNameZh: '5级',
+    englishName: 'Green-Blue Belt',
+    chineseName: '绿蓝带',
     koreanName: '5급 초록파랑띠',
     primaryColor: '#16A34A',
-    stripeColor: '#2563EB',
+    stripeColor: '#1E6BFF',
+    stripeStyle: 'center-stripe',
     dobokCollar: 'white',
     requiredXP: 1850,
     nextPoomsaeId: 'taegeuk-5',
@@ -128,10 +163,14 @@ export const BELT_VISUALS: Record<BeltRankId, BeltVisualSpec> = {
   '4-geup': {
     id: '4-geup',
     order: 6,
+    tier: 'geup',
     shortName: '4th Geup',
+    shortNameZh: '4级',
     englishName: 'Blue Belt',
+    chineseName: '蓝带',
     koreanName: '4급 파랑띠',
     primaryColor: '#1E6BFF',
+    stripeStyle: 'solid',
     dobokCollar: 'white',
     requiredXP: 2450,
     nextPoomsaeId: 'taegeuk-6',
@@ -139,11 +178,15 @@ export const BELT_VISUALS: Record<BeltRankId, BeltVisualSpec> = {
   '3-geup': {
     id: '3-geup',
     order: 7,
+    tier: 'geup',
     shortName: '3rd Geup',
-    englishName: 'Blue-Red Stripe',
+    shortNameZh: '3级',
+    englishName: 'Blue-Red Belt',
+    chineseName: '蓝红带',
     koreanName: '3급 파랑빨강띠',
     primaryColor: '#1E6BFF',
     stripeColor: '#E63946',
+    stripeStyle: 'center-stripe',
     dobokCollar: 'white',
     requiredXP: 3150,
     nextPoomsaeId: 'taegeuk-7',
@@ -151,10 +194,14 @@ export const BELT_VISUALS: Record<BeltRankId, BeltVisualSpec> = {
   '2-geup': {
     id: '2-geup',
     order: 8,
+    tier: 'geup',
     shortName: '2nd Geup',
+    shortNameZh: '2级',
     englishName: 'Red Belt',
+    chineseName: '红带',
     koreanName: '2급 빨강띠',
     primaryColor: '#E63946',
+    stripeStyle: 'solid',
     dobokCollar: 'white',
     requiredXP: 3950,
     nextPoomsaeId: 'taegeuk-8',
@@ -162,12 +209,16 @@ export const BELT_VISUALS: Record<BeltRankId, BeltVisualSpec> = {
   '1-geup': {
     id: '1-geup',
     order: 9,
+    tier: 'geup',
     shortName: '1st Geup',
+    shortNameZh: '1级',
     englishName: 'Red-Black Belt (Bo-Dan)',
+    chineseName: '红黑带 (品带)',
     koreanName: '1급 품띠',
     primaryColor: '#E63946',
-    secondaryColor: '#111827',
-    stripeColor: '#111827',
+    secondaryColor: '#111622',
+    stripeColor: '#111622',
+    stripeStyle: 'half-split',
     dobokCollar: 'poom',
     requiredXP: 4900,
     nextPoomsaeId: 'koryo',
@@ -175,10 +226,14 @@ export const BELT_VISUALS: Record<BeltRankId, BeltVisualSpec> = {
   '1-dan': {
     id: '1-dan',
     order: 10,
+    tier: 'dan',
     shortName: '1st Dan',
+    shortNameZh: '黑带一段',
     englishName: 'Black Belt — Chodan',
+    chineseName: '黑带一段 (初段)',
     koreanName: '1단 초단',
     primaryColor: '#111622',
+    stripeStyle: 'dan-bars',
     danBars: 1,
     dobokCollar: 'black',
     requiredXP: 6000,
@@ -187,10 +242,14 @@ export const BELT_VISUALS: Record<BeltRankId, BeltVisualSpec> = {
   '2-dan': {
     id: '2-dan',
     order: 11,
+    tier: 'dan',
     shortName: '2nd Dan',
+    shortNameZh: '黑带二段',
     englishName: 'Black Belt — Idan',
+    chineseName: '黑带二段',
     koreanName: '2단 이단',
     primaryColor: '#111622',
+    stripeStyle: 'dan-bars',
     danBars: 2,
     dobokCollar: 'black',
     requiredXP: 7400,
@@ -199,10 +258,14 @@ export const BELT_VISUALS: Record<BeltRankId, BeltVisualSpec> = {
   '3-dan': {
     id: '3-dan',
     order: 12,
+    tier: 'dan',
     shortName: '3rd Dan',
+    shortNameZh: '黑带三段',
     englishName: 'Black Belt — Samdan',
+    chineseName: '黑带三段',
     koreanName: '3단 삼단',
     primaryColor: '#111622',
+    stripeStyle: 'dan-bars',
     danBars: 3,
     dobokCollar: 'black',
     requiredXP: 9000,
@@ -211,10 +274,14 @@ export const BELT_VISUALS: Record<BeltRankId, BeltVisualSpec> = {
   '4-dan': {
     id: '4-dan',
     order: 13,
+    tier: 'dan',
     shortName: '4th Dan',
+    shortNameZh: '黑带四段',
     englishName: 'Master — Sadan (Sabumnim)',
+    chineseName: '黑带四段 (师范)',
     koreanName: '4단 사범',
     primaryColor: '#111622',
+    stripeStyle: 'dan-bars',
     danBars: 4,
     dobokCollar: 'black',
     requiredXP: 11000,
@@ -223,10 +290,14 @@ export const BELT_VISUALS: Record<BeltRankId, BeltVisualSpec> = {
   '5-dan': {
     id: '5-dan',
     order: 14,
+    tier: 'dan',
     shortName: '5th Dan',
+    shortNameZh: '黑带五段',
     englishName: 'Master — Odan',
+    chineseName: '黑带五段',
     koreanName: '5단 오단',
     primaryColor: '#111622',
+    stripeStyle: 'dan-bars',
     danBars: 5,
     dobokCollar: 'black',
     requiredXP: 13500,
@@ -235,10 +306,14 @@ export const BELT_VISUALS: Record<BeltRankId, BeltVisualSpec> = {
   '6-dan': {
     id: '6-dan',
     order: 15,
+    tier: 'dan',
     shortName: '6th Dan',
+    shortNameZh: '黑带六段',
     englishName: 'Master — Yukdan',
+    chineseName: '黑带六段',
     koreanName: '6단 육단',
     primaryColor: '#111622',
+    stripeStyle: 'dan-bars',
     danBars: 6,
     dobokCollar: 'black',
     requiredXP: 16500,
@@ -247,10 +322,14 @@ export const BELT_VISUALS: Record<BeltRankId, BeltVisualSpec> = {
   '7-dan': {
     id: '7-dan',
     order: 16,
+    tier: 'dan',
     shortName: '7th Dan',
+    shortNameZh: '黑带七段',
     englishName: 'Senior Master — Childan',
+    chineseName: '黑带七段 (高段师范)',
     koreanName: '7단 칠단',
     primaryColor: '#111622',
+    stripeStyle: 'dan-bars',
     danBars: 7,
     dobokCollar: 'black',
     requiredXP: 20000,
@@ -259,10 +338,14 @@ export const BELT_VISUALS: Record<BeltRankId, BeltVisualSpec> = {
   '8-dan': {
     id: '8-dan',
     order: 17,
+    tier: 'dan',
     shortName: '8th Dan',
+    shortNameZh: '黑带八段',
     englishName: 'Grandmaster — Paldan',
+    chineseName: '黑带八段 (大宗师)',
     koreanName: '8단 팔단',
     primaryColor: '#111622',
+    stripeStyle: 'dan-bars',
     danBars: 8,
     dobokCollar: 'black',
     requiredXP: 24000,
@@ -271,10 +354,14 @@ export const BELT_VISUALS: Record<BeltRankId, BeltVisualSpec> = {
   '9-dan': {
     id: '9-dan',
     order: 18,
+    tier: 'dan',
     shortName: '9th Dan',
+    shortNameZh: '黑带九段',
     englishName: 'Supreme Grandmaster — Gudan',
+    chineseName: '黑带九段 (最高大宗师)',
     koreanName: '9단 대사범',
     primaryColor: '#111622',
+    stripeStyle: 'dan-bars',
     danBars: 9,
     dobokCollar: 'black',
     requiredXP: 30000,
@@ -286,8 +373,18 @@ function todayISO(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+function detectInitialLocale(): Locale {
+  if (typeof navigator !== 'undefined' && navigator.language) {
+    const lang = navigator.language.toLowerCase();
+    if (lang.startsWith('ko')) return 'ko';
+    if (lang.startsWith('zh')) return 'zh';
+  }
+  return 'zh';
+}
+
 export function createInitialDojangState(): DojangState {
   return {
+    locale: detectInitialLocale(),
     playerName: 'Kukkiwon Challenger',
     currentBeltId: '10-geup',
     xp: 120,
@@ -306,6 +403,8 @@ export function createInitialDojangState(): DojangState {
     certificates: [],
     completedQuestIds: [],
     questProgress: {},
+    completedDrills: {},
+    lastReplays: [],
     terminologyBestScore: 0,
     audio: {
       muted: false,
@@ -320,12 +419,20 @@ function loadInitialState(): DojangState {
   const base = createInitialDojangState();
   if (typeof window === 'undefined') return base;
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw =
+      window.localStorage.getItem(STORAGE_KEY) ??
+      window.localStorage.getItem(LEGACY_STORAGE_KEY);
     if (!raw) return base;
     const parsed = JSON.parse(raw) as Partial<DojangState>;
+    const validLocale: Locale =
+      parsed.locale === 'zh' || parsed.locale === 'en' || parsed.locale === 'ko'
+        ? parsed.locale
+        : base.locale;
+
     const merged: DojangState = {
       ...base,
       ...parsed,
+      locale: validLocale,
       audio: {
         ...base.audio,
         ...(parsed.audio ?? {}),
@@ -347,9 +454,12 @@ function loadInitialState(): DojangState {
         ? parsed.completedQuestIds
         : [],
       questProgress: parsed.questProgress ?? {},
+      completedDrills: parsed.completedDrills ?? {},
+      lastReplays: Array.isArray(parsed.lastReplays)
+        ? parsed.lastReplays.slice(0, 3)
+        : [],
     };
 
-    // Update daily streak gracefully on new day
     const today = todayISO();
     if (merged.lastActiveDate !== today) {
       const prevDate = new Date(merged.lastActiveDate);
@@ -386,11 +496,19 @@ export interface PassSimsaExamInput {
   xpReward?: number;
 }
 
+export interface RecordDrillResultInput {
+  drillId: string;
+  accuracy: number; // 0..100
+  stars: 0 | 1 | 2 | 3;
+  xpReward?: number;
+}
+
 export interface DojangStoreContextValue {
   state: DojangState;
   currentBeltVisual: BeltVisualSpec;
   nextBeltVisual: BeltVisualSpec | null;
   xpProgressPercent: number;
+  setLocale: (locale: Locale) => void;
   addXP: (amount: number, reason?: string) => void;
   recordPoomsaeResult: (
     formId: string,
@@ -409,6 +527,10 @@ export interface DojangStoreContextValue {
     xpEarned: number;
   };
   recordTerminologyScore: (score: number, xpEarned?: number) => void;
+  recordDrillResult: (
+    input: RecordDrillResultInput
+  ) => { xpEarned: number; isFirstClear: boolean };
+  saveMatchReplay: (replay: MatchReplayRecording) => void;
   passSimsaExam: (input: PassSimsaExamInput) => SimsaCertificate;
   completeDailyQuest: (questId: string, xpReward?: number) => boolean;
   incrementQuestProgress: (questId: string, delta?: number) => void;
@@ -420,6 +542,20 @@ export interface DojangStoreContextValue {
 
 const DojangStoreContext = createContext<DojangStoreContextValue | null>(null);
 
+function trimReplayForStorage(
+  replay: MatchReplayRecording
+): MatchReplayRecording {
+  // Keep at most 420 keyframes (~21s–42s at 10-20Hz) so localStorage stays lean
+  const maxFrames = 420;
+  if (replay.frames.length <= maxFrames) return replay;
+  const stride = replay.frames.length / maxFrames;
+  const sampled: MatchReplayRecording['frames'] = [];
+  for (let i = 0; i < maxFrames; i++) {
+    sampled.push(replay.frames[Math.min(replay.frames.length - 1, Math.floor(i * stride))]);
+  }
+  return { ...replay, frames: sampled };
+}
+
 export function DojangStoreProvider({
   children,
 }: {
@@ -427,20 +563,35 @@ export function DojangStoreProvider({
 }) {
   const [state, setState] = useState<DojangState>(() => loadInitialState());
 
-  // Sync audio settings with soundEngine
   useEffect(() => {
     soundEngine.setSettings(state.audio);
   }, [state.audio]);
 
-  // Persist to localStorage
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang =
+        state.locale === 'zh' ? 'zh-CN' : state.locale === 'ko' ? 'ko' : 'en';
+    }
+  }, [state.locale]);
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
-      // Ignore storage quota errors
+      // Fallback: save without replay frames if quota exceeded
+      try {
+        const slim = { ...state, lastReplays: [] };
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(slim));
+      } catch {
+        // Ignore storage errors
+      }
     }
   }, [state]);
+
+  const setLocale = useCallback((locale: Locale) => {
+    setState((prev) => (prev.locale === locale ? prev : { ...prev, locale }));
+  }, []);
 
   const addXP = useCallback((amount: number) => {
     if (amount <= 0) return;
@@ -633,6 +784,55 @@ export function DojangStoreProvider({
     []
   );
 
+  const recordDrillResult = useCallback((input: RecordDrillResultInput) => {
+    let xpEarned = 0;
+    let isFirstClear = false;
+
+    setState((prev) => {
+      const existing = prev.completedDrills[input.drillId];
+      isFirstClear = !existing;
+      const base = input.xpReward ?? 70;
+      xpEarned = isFirstClear
+        ? base + input.stars * 15
+        : Math.max(20, Math.round(base * 0.4));
+
+      const nextRec: DrillCompletionRecord = {
+        drillId: input.drillId,
+        bestAccuracy: existing
+          ? Math.max(existing.bestAccuracy, Math.round(input.accuracy))
+          : Math.round(input.accuracy),
+        stars: existing
+          ? (Math.max(existing.stars, input.stars) as 0 | 1 | 2 | 3)
+          : input.stars,
+        attempts: (existing?.attempts ?? 0) + 1,
+        completedAt: new Date().toISOString(),
+      };
+
+      return {
+        ...prev,
+        xp: prev.xp + xpEarned,
+        lastActiveDate: todayISO(),
+        completedDrills: {
+          ...prev.completedDrills,
+          [input.drillId]: nextRec,
+        },
+      };
+    });
+
+    return { xpEarned, isFirstClear };
+  }, []);
+
+  const saveMatchReplay = useCallback((replay: MatchReplayRecording) => {
+    const trimmed = trimReplayForStorage(replay);
+    setState((prev) => ({
+      ...prev,
+      lastReplays: [
+        trimmed,
+        ...prev.lastReplays.filter((r) => r.id !== trimmed.id),
+      ].slice(0, 3),
+    }));
+  }, []);
+
   const passSimsaExam = useCallback(
     (input: PassSimsaExamInput): SimsaCertificate => {
       const certNo = `KKW-${new Date().getFullYear()}-${Math.floor(
@@ -737,6 +937,7 @@ export function DojangStoreProvider({
     if (typeof window !== 'undefined') {
       try {
         window.localStorage.removeItem(STORAGE_KEY);
+        window.localStorage.removeItem(LEGACY_STORAGE_KEY);
       } catch {
         // ignore
       }
@@ -764,12 +965,15 @@ export function DojangStoreProvider({
       currentBeltVisual,
       nextBeltVisual,
       xpProgressPercent,
+      setLocale,
       addXP,
       recordPoomsaeResult,
       recordKyorugiMatch,
       recordRefereeScore,
       markTechniqueMastered,
       recordTerminologyScore,
+      recordDrillResult,
+      saveMatchReplay,
       passSimsaExam,
       completeDailyQuest,
       incrementQuestProgress,
@@ -783,12 +987,15 @@ export function DojangStoreProvider({
       currentBeltVisual,
       nextBeltVisual,
       xpProgressPercent,
+      setLocale,
       addXP,
       recordPoomsaeResult,
       recordKyorugiMatch,
       recordRefereeScore,
       markTechniqueMastered,
       recordTerminologyScore,
+      recordDrillResult,
+      saveMatchReplay,
       passSimsaExam,
       completeDailyQuest,
       incrementQuestProgress,

@@ -12,7 +12,6 @@ import {
   Sparkles,
   Swords,
   Timer,
-  Volume2,
   XCircle,
 } from 'lucide-react';
 import type {
@@ -25,7 +24,9 @@ import type {
   SimsaQuestion,
   TechniqueCodexEntry,
 } from '../../types/taekwondo';
+import { useI18n } from '../../i18n';
 import { soundEngine } from '../../audio/soundEngine';
+import { KoreanTerm } from '../common/KoreanTerm';
 import { BeltVisual } from './BeltVisual';
 
 export interface SimsaExamRunnerProps {
@@ -68,6 +69,10 @@ function deterministicShuffle<T>(items: T[], seed: number): T[] {
   return arr;
 }
 
+function cleanHangulCue(raw: string): string {
+  return raw.replace(/\s*\([^)]*\)/g, '').trim() || raw;
+}
+
 export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
   exam,
   targetBelt,
@@ -79,6 +84,7 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
   onExit,
   onTrainPoomsae,
 }) => {
+  const { locale, pick, pickList } = useI18n();
   const [phase, setPhase] = useState<ExamPhase>('briefing');
   const [questionIdx, setQuestionIdx] = useState<number>(0);
   const [selectedOptIdx, setSelectedOptIdx] = useState<number | null>(null);
@@ -89,7 +95,6 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
   const [sequenceWasCorrect, setSequenceWasCorrect] = useState<boolean>(false);
   const [passTriggered, setPassTriggered] = useState<boolean>(false);
 
-  // Reset state if exam changes
   useEffect(() => {
     setPhase('briefing');
     setQuestionIdx(0);
@@ -106,7 +111,27 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
     Boolean(poomsaeRecord) &&
     (poomsaeRecord?.bestScore ?? 0) >= Math.min(7.5, exam.minPoomsaeScore);
 
-  // Stage 1 Questions: exam's theory questions, supplemented safely if fewer than 2
+  const beltDisplayName = pick({
+    zh: targetBelt.shortNameZh ?? targetBelt.chineseName ?? targetBelt.englishName,
+    en: `${targetBelt.shortName} (${targetBelt.englishName})`,
+    ko: targetBelt.koreanName,
+  });
+
+  const examTitle = pick({
+    zh: exam.titleZh,
+    en: exam.title,
+    ko: exam.koreanTitle,
+  });
+
+  const poomsaeDisplayName = requiredPoomsae
+    ? pick({
+        zh: requiredPoomsae.nameZh,
+        en: requiredPoomsae.nameEn,
+        ko: requiredPoomsae.nameKo,
+      })
+    : exam.requiredPoomsaeId;
+
+  // Stage 1 Questions
   const theoryQuestions = useMemo<SimsaQuestion[]>(() => {
     const base = exam.questions.filter((q) => q.stage === 'theory');
     if (base.length >= 2) return base;
@@ -117,23 +142,31 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
       if (!t) continue;
       const distractors = techniques
         .filter((x) => x.id !== t.id)
-        .slice(0, 3)
-        .map((x) => x.english);
-      const opts = deterministicShuffle([t.english, ...distractors], targetBelt.order + i + 11);
+        .slice(0, 3);
+      const optionObjects = deterministicShuffle(
+        [t, ...distractors],
+        targetBelt.order + i + 11
+      );
       extras.push({
         id: `auto-theory-${exam.id}-${i}`,
         stage: 'theory',
         prompt: `What is the official English name of the Kukkiwon technique "${t.romanization}"?`,
+        promptZh: `国技院韩语技术“${t.hangul} (${t.romanization})”对应的中文标准名称是什么？`,
+        promptKo: `국기원 기술 "${t.hangul} (${t.romanization})"의 영문 공식 명칭은 무엇입니까?`,
         koreanCue: t.hangul,
-        options: opts,
-        correctIndex: opts.indexOf(t.english),
+        options: optionObjects.map((x) => x.english),
+        optionsZh: optionObjects.map((x) => x.chinese || x.english),
+        optionsKo: optionObjects.map((x) => x.english),
+        correctIndex: optionObjects.findIndex((x) => x.id === t.id),
         explanation: `${t.hangul} (${t.romanization}) translates to ${t.english}. ${t.description}`,
+        explanationZh: `${t.hangul} (${t.romanization}) 即“${t.chinese || t.english}”。${t.descriptionZh || t.description}`,
+        explanationKo: `${t.hangul} (${t.romanization})는 ${t.english}입니다. ${t.descriptionKo || t.description}`,
       });
     }
     return [...base, ...extras];
   }, [exam, techniques, targetBelt.order]);
 
-  // Stage 2A: Real 4-step Kukkiwon Sequence Ordering Challenge from requiredPoomsae
+  // Stage 2A: Real 4-step Kukkiwon Sequence Ordering Challenge
   const sequenceSteps = useMemo<PoomsaeStep[]>(() => {
     if (!requiredPoomsae || requiredPoomsae.steps.length < 4) return [];
     return requiredPoomsae.steps.slice(0, 4);
@@ -145,7 +178,6 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
       sequenceSteps,
       targetBelt.order * 17 + 7
     );
-    // Ensure not already in exact ascending order
     const alreadySorted = shuffled.every(
       (s, i) => s.stepNumber === sequenceSteps[i].stepNumber
     );
@@ -166,6 +198,8 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
         id: `auto-poomsae-${exam.id}`,
         stage: 'poomsae',
         prompt: `How many official Kukkiwon movements are in ${requiredPoomsae.nameEn} (${requiredPoomsae.nameKo}), and where does the Kihap occur?`,
+        promptZh: `国技院官方品势《${requiredPoomsae.nameZh || requiredPoomsae.nameEn}》共有多少动作，发声气合(Kihap)位于第几动？`,
+        promptKo: `국기원 공인 품새 ${requiredPoomsae.nameKo}의 총 동작 수와 기합 위치는 무엇입니까?`,
         koreanCue: requiredPoomsae.nameKo,
         options: [
           `${requiredPoomsae.movementCount} movements — Kihap on step ${kihapLabel}`,
@@ -173,13 +207,27 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
           `${Math.max(12, requiredPoomsae.movementCount - 2)} movements — No Kihap`,
           `${requiredPoomsae.movementCount + 4} movements — Kihap on step 1`,
         ],
+        optionsZh: [
+          `共 ${requiredPoomsae.movementCount} 动 — 第 ${kihapLabel} 动发声气合`,
+          `共 ${requiredPoomsae.movementCount + 2} 动 — 第 10 动发声气合`,
+          `共 ${Math.max(12, requiredPoomsae.movementCount - 2)} 动 — 全程无气合`,
+          `共 ${requiredPoomsae.movementCount + 4} 动 — 第 1 动发声气合`,
+        ],
+        optionsKo: [
+          `총 ${requiredPoomsae.movementCount}동작 — ${kihapLabel}번 동작 기합`,
+          `총 ${requiredPoomsae.movementCount + 2}동작 — 10번 동작 기합`,
+          `총 ${Math.max(12, requiredPoomsae.movementCount - 2)}동작 — 기합 없음`,
+          `총 ${requiredPoomsae.movementCount + 4}동작 — 1번 동작 기합`,
+        ],
         correctIndex: 0,
         explanation: `${requiredPoomsae.nameEn} consists of exactly ${requiredPoomsae.movementCount} Kukkiwon movements with Kihap on step ${kihapLabel}.`,
+        explanationZh: `《${requiredPoomsae.nameZh || requiredPoomsae.nameEn}》标准共 ${requiredPoomsae.movementCount} 动，气合点位于第 ${kihapLabel} 动。`,
+        explanationKo: `${requiredPoomsae.nameKo}는 총 ${requiredPoomsae.movementCount}동작이며 기합은 ${kihapLabel}번 동작입니다.`,
       },
     ];
   }, [exam, requiredPoomsae]);
 
-  // Stage 3: Kyorugi Tactical Questions + Live WT Scenario
+  // Stage 3: Kyorugi Tactical Questions
   const kyorugiQuestions = useMemo<SimsaQuestion[]>(() => {
     const base = exam.questions.filter((q) => q.stage === 'kyorugi');
     if (base.length >= 2) return base;
@@ -194,9 +242,15 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
       id: `scenario-${scenario.id}`,
       stage: 'kyorugi',
       prompt: `[WT ${scenario.wtArticle}] ${scenario.situation} — ${scenario.question}`,
+      promptZh: `[WT ${scenario.wtArticle}] ${scenario.situationZh || scenario.situation} — ${scenario.questionZh || scenario.question}`,
+      promptKo: `[WT ${scenario.wtArticle}] ${scenario.situationKo || scenario.situation} — ${scenario.questionKo || scenario.question}`,
       options: scenario.options.map((o) => o.label),
+      optionsZh: scenario.options.map((o) => o.labelZh || o.label),
+      optionsKo: scenario.options.map((o) => o.labelKo || o.label),
       correctIndex,
       explanation: scenario.explanation,
+      explanationZh: scenario.explanationZh,
+      explanationKo: scenario.explanationKo,
     };
     return [...base, converted];
   }, [exam, refereeScenarios, targetBelt.order]);
@@ -216,6 +270,29 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
           : [];
 
   const currentQuestion = activeQuestionList[questionIdx];
+
+  const getQPrompt = useCallback(
+    (q: SimsaQuestion) =>
+      pick({ zh: q.promptZh, en: q.prompt, ko: q.promptKo }),
+    [pick]
+  );
+
+  const getQOptions = useCallback(
+    (q: SimsaQuestion) =>
+      pickList({ zh: q.optionsZh, en: q.options, ko: q.optionsKo }),
+    [pickList]
+  );
+
+  const getQExplanation = useCallback(
+    (q: SimsaQuestion) =>
+      pick({ zh: q.explanationZh, en: q.explanation, ko: q.explanationKo }),
+    [pick]
+  );
+
+  const formatStepTech = (step: PoomsaeStep) =>
+    pick({ zh: step.techniqueZh, en: step.techniqueEn, ko: step.techniqueKo });
+  const formatStepStance = (step: PoomsaeStep) =>
+    pick({ zh: step.stanceZh, en: step.stanceEn, ko: step.stanceKo });
 
   // Oral Stage 1 Countdown Timer
   useEffect(() => {
@@ -251,13 +328,21 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
         ...prev,
         {
           stage: 'theory',
-          prompt: currentQuestion.prompt,
+          prompt: getQPrompt(currentQuestion),
           correct: false,
-          explanation: `Time expired. ${currentQuestion.explanation}`,
+          explanation: `${pick({ zh: '作答超时。', en: 'Time expired. ', ko: '시간 초과. ' })}${getQExplanation(currentQuestion)}`,
         },
       ]);
     }
-  }, [phase, oralSecondsLeft, selectedOptIdx, currentQuestion]);
+  }, [
+    phase,
+    oralSecondsLeft,
+    selectedOptIdx,
+    currentQuestion,
+    getQPrompt,
+    getQExplanation,
+    pick,
+  ]);
 
   const handleStartExam = () => {
     soundEngine.unlockAudio();
@@ -287,9 +372,9 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
       ...prev,
       {
         stage: currentQuestion.stage,
-        prompt: currentQuestion.prompt,
+        prompt: getQPrompt(currentQuestion),
         correct: isCorrect,
-        explanation: currentQuestion.explanation,
+        explanation: getQExplanation(currentQuestion),
       },
     ]);
   };
@@ -303,7 +388,6 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
       return;
     }
 
-    // Move to next stage with ceremonial clapper
     soundEngine.playClapper();
     setQuestionIdx(0);
     setSelectedOptIdx(null);
@@ -361,16 +445,26 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
       ...prev,
       {
         stage: 'poomsae',
-        prompt: `${requiredPoomsae?.nameEn ?? 'Poomsae'} Opening 4-Step Sequence Order Verification`,
+        prompt: pick({
+          zh: `《${poomsaeDisplayName}》前 4 动标准演练顺序校验`,
+          en: `${poomsaeDisplayName} Opening 4-Step Sequence Order Verification`,
+          ko: `${poomsaeDisplayName} 첫 4동작 순서 검증`,
+        }),
         correct: isExact,
-        explanation: `Correct Kukkiwon sequence: ${sequenceSteps
-          .map((s) => `#${s.stepNumber} ${s.stanceEn} + ${s.techniqueEn}`)
-          .join(' → ')}.`,
+        explanation: `${pick({
+          zh: '正确国技院顺序：',
+          en: 'Correct Kukkiwon sequence: ',
+          ko: '정확한 국기원 순서: ',
+        })}${sequenceSteps
+          .map(
+            (s) =>
+              `#${s.stepNumber} ${formatStepStance(s)} + ${formatStepTech(s)}`
+          )
+          .join(' → ')}`,
       },
     ]);
   };
 
-  // Compute Judge & Total Scores
   const stageStats = useMemo(() => {
     const calc = (stage: 'theory' | 'poomsae' | 'kyorugi') => {
       const items = results.filter((r) => r.stage === stage);
@@ -392,7 +486,6 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
     return { s1, s2, s3, rawPct, bonusPct, finalPct, passed };
   }, [results, hasArenaMasteryBonus, exam.passingPercent]);
 
-  // Trigger parent onPass once when verdict is reached and passed
   useEffect(() => {
     if (phase === 'verdict' && stageStats.passed && !passTriggered) {
       setPassTriggered(true);
@@ -400,7 +493,6 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
     }
   }, [phase, stageStats.passed, stageStats.finalPct, passTriggered, onPass]);
 
-  // Helper to get Judge lantern status
   const getJudgeStatus = (
     judgeNum: 1 | 2 | 3
   ): 'waiting' | 'active' | 'pass' | 'fail' => {
@@ -426,30 +518,38 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
 
   const judges: {
     num: 1 | 2 | 3;
-    title: string;
-    ko: string;
+    hangul: string;
     role: string;
     icon: React.ReactNode;
   }[] = [
     {
       num: 1,
-      title: 'Left Examiner',
-      ko: '좌심 · 이론 구술',
-      role: 'Stage 1: Kukkiwon Oral',
+      hangul: '좌심',
+      role: pick({
+        zh: '第一关：国技院理论口试',
+        en: 'Stage 1: Kukkiwon Oral',
+        ko: '1단계: 국기원 이론 구술',
+      }),
       icon: <ShieldCheck className="h-4 w-4" />,
     },
     {
       num: 2,
-      title: 'Chief Examiner',
-      ko: '주심 · 품새 심사',
-      role: 'Stage 2: Poomsae Order',
+      hangul: '주심',
+      role: pick({
+        zh: '第二关：品势顺序与要点',
+        en: 'Stage 2: Poomsae Order',
+        ko: '2단계: 품새 순서 검증',
+      }),
       icon: <Compass className="h-4 w-4" />,
     },
     {
       num: 3,
-      title: 'Right Examiner',
-      ko: '우심 · 겨루기 판정',
-      role: 'Stage 3: WT Kyorugi',
+      hangul: '우심',
+      role: pick({
+        zh: '第三关：WT 奥运实战判罚',
+        en: 'Stage 3: WT Kyorugi',
+        ko: '3단계: WT 겨루기 판정',
+      }),
       icon: <Swords className="h-4 w-4" />,
     },
   ];
@@ -462,11 +562,12 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
 
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <p className="font-korean text-xs font-bold tracking-[0.2em] text-gold">
-              국기원 심사위원회 · {exam.koreanTitle}
-            </p>
-            <h3 className="mt-0.5 font-display-regal text-xl font-black text-hanji sm:text-2xl">
-              {exam.title}
+            <div className="flex flex-wrap items-center gap-2">
+              <KoreanTerm hangul="국기원 심사위원회" size="xs" />
+              <KoreanTerm hangul={exam.koreanTitle} size="xs" variant="badge" />
+            </div>
+            <h3 className="mt-1.5 font-display-regal text-xl font-black text-hanji sm:text-2xl">
+              {examTitle}
             </h3>
           </div>
 
@@ -482,7 +583,7 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
               }}
               className="rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-semibold text-hanji-muted transition hover:border-white/25 hover:text-hanji"
             >
-              Exit Board
+              {pick({ zh: '退出考场', en: 'Exit Board', ko: '심사장 나가기' })}
             </button>
           </div>
         </div>
@@ -506,7 +607,7 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
               >
                 <div className="flex items-center gap-3">
                   <div
-                    className={`flex h-9 w-9 items-center justify-center rounded-lg border ${
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${
                       st === 'active'
                         ? 'border-gold bg-gold/20 text-gold-bright'
                         : st === 'pass'
@@ -519,15 +620,13 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
                     {j.icon}
                   </div>
                   <div>
-                    <p className="font-korean text-xs font-bold text-hanji">
-                      {j.ko}
-                    </p>
+                    <KoreanTerm hangul={j.hangul} size="xs" variant="inline" />
                     <p className="text-[11px] text-hanji-muted">{j.role}</p>
                   </div>
                 </div>
 
                 <span
-                  className={`rounded-full px-2.5 py-0.5 font-score text-[10px] font-black uppercase tracking-wider ${
+                  className={`shrink-0 rounded-full px-2.5 py-0.5 font-score text-[10px] font-black uppercase tracking-wider ${
                     st === 'active'
                       ? 'bg-gold/25 text-gold-bright'
                       : st === 'pass'
@@ -538,12 +637,12 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
                   }`}
                 >
                   {st === 'active'
-                    ? 'LIVE'
+                    ? pick({ zh: '考核中', en: 'LIVE', ko: '심사 중' })
                     : st === 'pass'
-                      ? '합격 PASS'
+                      ? pick({ zh: '合格 PASS', en: '합격 PASS', ko: '합격' })
                       : st === 'fail'
-                        ? '불합격'
-                        : 'WAIT'}
+                        ? pick({ zh: '未通过', en: '불합격', ko: '불합격' })
+                        : pick({ zh: '候审', en: 'WAIT', ko: '대기' })}
                 </span>
               </div>
             );
@@ -556,18 +655,31 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
         <div className="hud-card rounded-2xl p-6 sm:p-8">
           <div className="grid items-center gap-8 lg:grid-cols-12">
             <div className="space-y-4 lg:col-span-7">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-gold/15 px-3 py-1 text-xs font-bold uppercase tracking-wider text-gold-bright">
-                <Gavel className="h-3.5 w-3.5" />
-                Charyeot · Kyeong-rye · Examination Briefing
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-gold/15 px-3 py-1 text-xs font-bold uppercase tracking-wider text-gold-bright">
+                  <Gavel className="h-3.5 w-3.5" />
+                  {pick({
+                    zh: '考前礼仪与考核说明',
+                    en: 'Examination Briefing',
+                    ko: '심사 개시 안내',
+                  })}
+                </span>
+                <KoreanTerm hangul="차렷, 경례" romanization="Charyeot · Kyeong-rye" size="xs" />
+              </div>
+
               <h4 className="font-display-regal text-2xl font-bold text-hanji sm:text-3xl">
-                Promote to {targetBelt.shortName} ({targetBelt.koreanName})
+                {pick({
+                  zh: `晋级目标：${beltDisplayName}`,
+                  en: `Promote to ${beltDisplayName}`,
+                  ko: `승급 목표: ${beltDisplayName}`,
+                })}
               </h4>
               <p className="text-sm leading-relaxed text-hanji-muted">
-                You will face three Kukkiwon Examination Judges across three consecutive stages. Achieve an overall score of{' '}
-                <strong className="text-gold-bright">{exam.passingPercent}% or higher</strong>{' '}
-                to earn your official belt promotion,{' '}
-                <strong className="text-jade">+{exam.xpReward} XP</strong>, and signed digital rank certificate!
+                {pick({
+                  zh: `您将在三位国技院评审官面前依次完成三大阶段考核。综合得分达到 ${exam.passingPercent}% 及以上即授予正式带位、奖励 +${exam.xpReward} XP，并颁发国技院风格电子证书！`,
+                  en: `Face three Kukkiwon Examiners across three consecutive stages. Score ${exam.passingPercent}% or higher to earn your belt promotion, +${exam.xpReward} XP, and signed digital rank certificate!`,
+                  ko: `3명의 국기원 심사위원 앞에서 3단계 평가를 통과(합격 기준 ${exam.passingPercent}% 이상)하면 공식 승급, +${exam.xpReward} XP 및 디지털 합격증이 발급됩니다.`,
+                })}
               </p>
 
               <div className="space-y-2.5 pt-2">
@@ -575,10 +687,18 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
                   <span className="font-score text-xs font-black text-gold">01</span>
                   <div className="text-xs">
                     <p className="font-bold text-hanji">
-                      Kukkiwon Technical &amp; Korean Terminology Oral ({theoryQuestions.length} Timed Questions)
+                      {pick({
+                        zh: `国技院技术与韩语术语口试（${theoryQuestions.length} 道限时题）`,
+                        en: `Kukkiwon Technical & Korean Terminology Oral (${theoryQuestions.length} Timed Questions)`,
+                        ko: `국기원 기술 및 한국어 용어 구술 (${theoryQuestions.length}문항)`,
+                      })}
                     </p>
                     <p className="text-hanji-muted">
-                      30 seconds per question — demonstrate accurate technique &amp; Hangul mastery.
+                      {pick({
+                        zh: '每题限时 30 秒，考核动作要领与韩语口令准确度。',
+                        en: '30 seconds per question — demonstrate accurate technique & Hangul mastery.',
+                        ko: '문항당 30초 제한 — 기술 원리 및 용어 숙지도를 평가합니다.',
+                      })}
                     </p>
                   </div>
                 </div>
@@ -587,10 +707,18 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
                   <span className="font-score text-xs font-black text-chung-bright">02</span>
                   <div className="text-xs">
                     <p className="font-bold text-hanji">
-                      Poomsae Sequence Verification ({requiredPoomsae?.nameEn ?? exam.requiredPoomsaeId})
+                      {pick({
+                        zh: `品势动作顺序校验（${poomsaeDisplayName}）`,
+                        en: `Poomsae Sequence Verification (${poomsaeDisplayName})`,
+                        ko: `품새 동작 순서 검증 (${poomsaeDisplayName})`,
+                      })}
                     </p>
                     <p className="text-hanji-muted">
-                      Order actual Kukkiwon steps + answer official judge checkpoints.
+                      {pick({
+                        zh: '还原品势开篇 4 动真实顺序并回答国技院技术要点。',
+                        en: 'Order actual Kukkiwon steps + answer official judge checkpoints.',
+                        ko: '공인 품새 동작 순서를 올바르게 배열하고 핵심 포인트를 답하세요.',
+                      })}
                     </p>
                   </div>
                 </div>
@@ -599,10 +727,18 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
                   <span className="font-score text-xs font-black text-hong-bright">03</span>
                   <div className="text-xs">
                     <p className="font-bold text-hanji">
-                      WT Olympic Kyorugi Rules &amp; Tactical Judgment ({kyorugiQuestions.length} Scenarios)
+                      {pick({
+                        zh: `WT 奥运实战规则与战术裁决（${kyorugiQuestions.length} 道情景题）`,
+                        en: `WT Olympic Kyorugi Rules & Tactical Judgment (${kyorugiQuestions.length} Scenarios)`,
+                        ko: `WT 올림픽 겨루기 규칙 및 전술 판정 (${kyorugiQuestions.length}문항)`,
+                      })}
                     </p>
                     <p className="text-hanji-muted">
-                      Make crisp center-referee rulings on scoring, Gam-jeom, PTG, and tiebreakers.
+                      {pick({
+                        zh: '精准判断电子护具得分、Gam-jeom 犯规、12 分差胜与平局裁决。',
+                        en: 'Make crisp center-referee rulings on scoring, Gam-jeom, PTG, and tiebreakers.',
+                        ko: '득점, 감점, 12점 점수차승, 동점 판정 등 실전 심판 규정을 판단합니다.',
+                      })}
                     </p>
                   </div>
                 </div>
@@ -611,13 +747,20 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
 
             <div className="space-y-4 lg:col-span-5">
               <div className="rounded-2xl border border-gold/25 bg-dojang-deep/90 p-5 text-center">
-                <BeltVisual belt={targetBelt} variant="knotted" className="mx-auto max-w-[290px]" />
-                <p className="mt-2 font-korean text-base font-bold text-gold-bright">
-                  {targetBelt.koreanName}
-                </p>
-                <p className="text-xs text-hanji-muted">{targetBelt.englishName}</p>
+                <BeltVisual
+                  belt={targetBelt}
+                  variant="knotted"
+                  className="mx-auto max-w-[290px]"
+                />
+                <div className="mt-2 flex justify-center">
+                  <KoreanTerm
+                    hangul={targetBelt.koreanName}
+                    romanization={targetBelt.romanizedName}
+                    size="sm"
+                  />
+                </div>
+                <p className="mt-1 text-xs text-hanji-muted">{beltDisplayName}</p>
 
-                {/* Poomsae Arena Practical Mastery Bonus Indicator */}
                 {requiredPoomsae && (
                   <div
                     className={`mt-4 rounded-xl border p-3 text-left text-xs ${
@@ -630,24 +773,31 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
                       <div className="flex items-start gap-2">
                         <Sparkles className="mt-0.5 h-4 w-4 shrink-0" />
                         <span>
-                          <strong>Poomsae Arena Credit Active (+10% Bonus)!</strong>{' '}
-                          Verified score {poomsaeRecord?.bestScore.toFixed(2)}/10.00 on{' '}
-                          {requiredPoomsae.nameEn}.
+                          <strong>
+                            {pick({
+                              zh: '3D 品势馆实演认证生效 (+10% 加分)！',
+                              en: 'Poomsae Arena Credit Active (+10% Bonus)!',
+                              ko: '3D 품새 아레나 가산점(+10%) 적용!',
+                            })}
+                          </strong>{' '}
+                          ({poomsaeRecord?.bestScore.toFixed(2)}/10.00)
                         </span>
                       </div>
                     ) : (
                       <div className="flex items-center justify-between gap-2">
                         <span>
-                          Score ≥ {exam.minPoomsaeScore.toFixed(2)} on{' '}
-                          <strong className="text-hanji">{requiredPoomsae.nameEn}</strong>{' '}
-                          in Poomsae Arena for +10% practical bonus.
+                          {pick({
+                            zh: `在 3D 品势馆演练《${poomsaeDisplayName}》达 ${exam.minPoomsaeScore.toFixed(2)} 分可享 +10% 加分`,
+                            en: `Score ≥ ${exam.minPoomsaeScore.toFixed(2)} on ${poomsaeDisplayName} in 3D Arena for +10% bonus.`,
+                            ko: `3D 품새 아레나 ${poomsaeDisplayName} ${exam.minPoomsaeScore.toFixed(2)}점 이상 달성 시 +10% 가산`,
+                          })}
                         </span>
                         <button
                           type="button"
                           onClick={() => onTrainPoomsae(requiredPoomsae.id)}
                           className="shrink-0 rounded-lg border border-chung/40 bg-chung/15 px-2.5 py-1 text-[11px] font-bold text-chung-bright hover:bg-chung/25"
                         >
-                          Practice
+                          {pick({ zh: '去练', en: 'Practice', ko: '수련' })}
                         </button>
                       </div>
                     )}
@@ -661,7 +811,11 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-gold via-[#F5C754] to-[#E2A523] px-6 py-4 text-sm font-black uppercase tracking-wider text-obsidian shadow-[0_14px_30px_-8px_rgba(240,185,58,0.7)] transition hover:brightness-110 active:scale-[0.99]"
               >
                 <Play className="h-4 w-4 fill-current" />
-                Bow &amp; Begin Simsa Exam
+                {pick({
+                  zh: '敬礼并开始三审官考核',
+                  en: 'Bow & Begin Simsa Exam',
+                  ko: '경례 후 승급 심사 개시',
+                })}
               </button>
             </div>
           </div>
@@ -674,19 +828,34 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div>
               <span className="text-xs font-bold uppercase tracking-[0.2em] text-chung-bright">
-                Stage 2 · Chief Poomsae Judge Practical Verification
+                {pick({
+                  zh: '第二关 · 主审官品势实操顺序检验',
+                  en: 'Stage 2 · Chief Poomsae Judge Practical Verification',
+                  ko: '2단계 · 주심 품새 동작 순서 실기 검증',
+                })}
               </span>
-              <h4 className="mt-1 font-display-regal text-xl font-bold text-hanji sm:text-2xl">
-                Arrange Opening 4 Kukkiwon Steps of {requiredPoomsae.nameEn} ({requiredPoomsae.nameKo})
-              </h4>
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <h4 className="font-display-regal text-xl font-bold text-hanji sm:text-2xl">
+                  {pick({
+                    zh: `按顺序排列《${poomsaeDisplayName}》前 4 动`,
+                    en: `Arrange Opening 4 Kukkiwon Steps of ${poomsaeDisplayName}`,
+                    ko: `${poomsaeDisplayName} 초반 4동작을 순서대로 배열하세요`,
+                  })}
+                </h4>
+                <KoreanTerm hangul={requiredPoomsae.nameKo} size="xs" />
+              </div>
               <p className="mt-1 text-xs text-hanji-muted">
-                Click the scrambled movement cards below in their exact Kukkiwon execution order (Move 1 → Move 4).
+                {pick({
+                  zh: '按第 1 动 → 第 4 动准确执行顺序依次点击下方打乱的动作卡片。',
+                  en: 'Click the scrambled movement cards below in their exact Kukkiwon execution order (Move 1 → Move 4).',
+                  ko: '아래 섞인 동작 카드를 1동작 → 4동작 정확한 순서대로 클릭하세요.',
+                })}
               </p>
             </div>
             {hasArenaMasteryBonus && (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-jade/45 bg-jade/15 px-3 py-1 text-xs font-bold text-jade">
                 <Award className="h-3.5 w-3.5" />
-                Arena Bonus +10% Verified
+                {pick({ zh: '品势实演 +10% 已激活', en: 'Arena Bonus +10%', ko: '실기 가산점 +10%' })}
               </span>
             )}
           </div>
@@ -717,20 +886,24 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
                   }`}
                 >
                   <p className="font-score text-[11px] font-bold uppercase text-gold">
-                    Move #{slotIdx + 1}
+                    {pick({
+                      zh: `第 ${slotIdx + 1} 动`,
+                      en: `Move #${slotIdx + 1}`,
+                      ko: `${slotIdx + 1}동작`,
+                    })}
                   </p>
                   {pickedStep ? (
                     <div className="mt-1">
                       <p className="text-xs font-bold text-hanji">
-                        {pickedStep.techniqueEn}
+                        {formatStepTech(pickedStep)}
                       </p>
-                      <p className="font-korean text-[11px] text-hanji-muted">
-                        {pickedStep.stanceKo} · {pickedStep.stanceEn}
+                      <p className="text-[11px] text-hanji-muted">
+                        {formatStepStance(pickedStep)}
                       </p>
                     </div>
                   ) : (
                     <p className="mt-2 text-xs text-hanji-muted/60">
-                      Select card…
+                      {pick({ zh: '请选择卡片…', en: 'Select card…', ko: '카드 선택…' })}
                     </p>
                   )}
                 </div>
@@ -745,29 +918,42 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
               const isPicked = orderIndex !== -1;
 
               return (
-                <button
+                <div
                   key={step.stepNumber}
-                  type="button"
-                  disabled={sequenceSubmitted}
                   onClick={() => handleSequenceTileClick(step.stepNumber)}
-                  className={`flex items-start justify-between gap-3 rounded-xl border p-4 text-left transition ${
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleSequenceTileClick(step.stepNumber);
+                    }
+                  }}
+                  role="button"
+                  tabIndex={sequenceSubmitted ? -1 : 0}
+                  className={`flex cursor-pointer items-start justify-between gap-3 rounded-xl border p-4 text-left transition ${
                     isPicked
                       ? 'border-gold bg-gold/15'
                       : 'border-white/10 bg-dojang-deep/85 hover:border-chung/50 hover:bg-dojang-elevated'
                   }`}
                 >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-korean text-sm font-bold text-hanji">
-                        {step.techniqueKo}
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-bold text-hanji">
+                        {formatStepTech(step)}
                       </span>
-                      <span className="text-xs font-semibold text-gold">
-                        {step.techniqueEn}
-                      </span>
+                      <KoreanTerm
+                        hangul={step.techniqueKo}
+                        size="xs"
+                        variant="inline"
+                      />
                     </div>
-                    <p className="mt-1 text-xs text-hanji-muted">
-                      Stance: <strong className="text-hanji">{step.stanceEn}</strong> ({step.stanceKo}) · Dir {step.directionDeg}°
-                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-hanji-muted">
+                      <span>
+                        {pick({ zh: '步型：', en: 'Stance: ', ko: '서기: ' })}
+                        <strong className="text-hanji">{formatStepStance(step)}</strong>
+                      </span>
+                      <KoreanTerm hangul={step.stanceKo} size="xs" variant="inline" />
+                      <span className="font-score">· {step.directionDeg}°</span>
+                    </div>
                   </div>
                   <span
                     className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-score text-xs font-black ${
@@ -778,12 +964,11 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
                   >
                     {isPicked ? `#${orderIndex + 1}` : '+'}
                   </span>
-                </button>
+                </div>
               );
             })}
           </div>
 
-          {/* Sequence Feedback & Submit / Next CTA */}
           {sequenceSubmitted && (
             <div
               className={`mt-5 rounded-xl border p-4 text-sm ${
@@ -794,12 +979,23 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
             >
               <p className="font-bold">
                 {sequenceWasCorrect
-                  ? 'Exact Kukkiwon Sequence Verified! Chief Judge approves.'
-                  : 'Sequence mismatch — review the exact Kukkiwon opening order:'}
+                  ? pick({
+                      zh: '演练顺序 100% 准确！主审官判定合格。',
+                      en: 'Exact Kukkiwon Sequence Verified! Chief Judge approves.',
+                      ko: '정확한 국기원 품새 순서가 검증되었습니다!',
+                    })
+                  : pick({
+                      zh: '顺序有误 — 请核对国技院标准开篇顺序：',
+                      en: 'Sequence mismatch — review the exact Kukkiwon opening order:',
+                      ko: '순서가 일치하지 않습니다 — 정확한 국기원 순서를 확인하세요:',
+                    })}
               </p>
               <p className="mt-1 text-xs text-hanji/90">
                 {sequenceSteps
-                  .map((s) => `#${s.stepNumber} ${s.stanceEn} + ${s.techniqueEn}`)
+                  .map(
+                    (s) =>
+                      `#${s.stepNumber} ${formatStepStance(s)} + ${formatStepTech(s)}`
+                  )
                   .join(' → ')}
               </p>
             </div>
@@ -814,7 +1010,7 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
                   disabled={sequencePicked.length === 0}
                   className="text-xs font-semibold text-hanji-muted hover:text-hanji disabled:opacity-40"
                 >
-                  Clear Selection
+                  {pick({ zh: '清空重选', en: 'Clear Selection', ko: '선택 초기화' })}
                 </button>
                 <button
                   type="button"
@@ -822,7 +1018,11 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
                   onClick={handleSubmitSequence}
                   className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-gold to-[#E2A523] px-6 py-3 text-xs font-black uppercase tracking-wider text-obsidian transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  Verify Sequence with Chief Judge
+                  {pick({
+                    zh: '提交主审官核验顺序',
+                    en: 'Verify Sequence with Chief Judge',
+                    ko: '주심에게 순서 검증 제출',
+                  })}
                 </button>
               </>
             ) : (
@@ -841,7 +1041,11 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
                   }}
                   className="inline-flex items-center gap-2 rounded-xl bg-chung px-6 py-3 text-xs font-black uppercase tracking-wider text-white transition hover:bg-chung-bright"
                 >
-                  Continue to Technical Checkpoints
+                  {pick({
+                    zh: '继续品势要点考核',
+                    en: 'Continue to Technical Checkpoints',
+                    ko: '품새 핵심 포인트 평가로 이동',
+                  })}
                   <ArrowRight className="h-4 w-4" />
                 </button>
               </div>
@@ -860,13 +1064,29 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
               <div>
                 <span className="text-xs font-bold uppercase tracking-[0.2em] text-gold">
                   {phase === 'stage1-theory'
-                    ? 'Stage 1 · Kukkiwon Technical & Terminology Oral'
+                    ? pick({
+                        zh: '第一关 · 国技院技术与韩语口试',
+                        en: 'Stage 1 · Kukkiwon Technical & Terminology Oral',
+                        ko: '1단계 · 국기원 기술 및 용어 구술',
+                      })
                     : phase === 'stage2-poomsae'
-                      ? 'Stage 2 · Poomsae Technical Checkpoints'
-                      : 'Stage 3 · WT Olympic Kyorugi Tactical Judgment'}
+                      ? pick({
+                          zh: '第二关 · 品势技术要点问答',
+                          en: 'Stage 2 · Poomsae Technical Checkpoints',
+                          ko: '2단계 · 품새 핵심 포인트 평가',
+                        })
+                      : pick({
+                          zh: '第三关 · WT 奥运竞技规则裁决',
+                          en: 'Stage 3 · WT Olympic Kyorugi Tactical Judgment',
+                          ko: '3단계 · WT 올림픽 겨루기 판정',
+                        })}
                 </span>
                 <p className="mt-0.5 font-score text-xs text-hanji-muted">
-                  Question {questionIdx + 1} of {activeQuestionList.length}
+                  {pick({
+                    zh: `第 ${questionIdx + 1} / ${activeQuestionList.length} 题`,
+                    en: `Question ${questionIdx + 1} of ${activeQuestionList.length}`,
+                    ko: `${questionIdx + 1} / ${activeQuestionList.length} 문항`,
+                  })}
                 </p>
               </div>
 
@@ -884,7 +1104,6 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
               )}
             </div>
 
-            {/* WT Broadcast Scoreboard context when displaying a live KyorugiScenario */}
             {phase === 'stage3-kyorugi' &&
               matchedScenario &&
               currentQuestion.id === `scenario-${matchedScenario.id}` && (
@@ -904,43 +1123,36 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
                     </span>
                   </div>
                   <span className="font-score text-gold">
-                    {matchedScenario.wtArticle} · {matchedScenario.visualCue.actionLabel}
+                    {matchedScenario.wtArticle} ·{' '}
+                    {pick({
+                      zh: matchedScenario.visualCue.actionLabelZh,
+                      en: matchedScenario.visualCue.actionLabel,
+                      ko: matchedScenario.visualCue.actionLabelKo,
+                    })}
                   </span>
                 </div>
               )}
 
-            {/* Question Prompt + Optional Hangul Voice Cue */}
+            {/* Question Prompt + Clickable KoreanTerm Cue */}
             <div className="rounded-xl border border-white/10 bg-dojang-deep/85 p-5">
               {currentQuestion.koreanCue && (
-                <div className="mb-3 flex flex-wrap items-center gap-3">
-                  <span className="rounded-lg border border-gold/30 bg-gold/10 px-3 py-1 font-korean text-lg font-bold text-gold-bright">
-                    {currentQuestion.koreanCue}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      soundEngine.unlockAudio();
-                      const cleanHangul =
-                        currentQuestion.koreanCue!
-                          .replace(/\s*\([^)]*\)/g, '')
-                          .trim() || currentQuestion.koreanCue!;
-                      soundEngine.speakKorean(cleanHangul);
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-chung/40 bg-chung/15 px-2.5 py-1 text-xs font-semibold text-chung-bright hover:bg-chung/25"
-                  >
-                    <Volume2 className="h-3.5 w-3.5" />
-                    Listen
-                  </button>
+                <div className="mb-3 flex flex-wrap items-center gap-2">
+                  <KoreanTerm
+                    hangul={cleanHangulCue(currentQuestion.koreanCue)}
+                    label={currentQuestion.koreanCue}
+                    size="md"
+                    variant="pill"
+                  />
                 </div>
               )}
               <h4 className="text-base font-bold leading-relaxed text-hanji sm:text-lg">
-                {currentQuestion.prompt}
+                {getQPrompt(currentQuestion)}
               </h4>
             </div>
 
             {/* Options */}
             <div className="mt-5 grid gap-3">
-              {currentQuestion.options.map((opt, idx) => {
+              {getQOptions(currentQuestion).map((opt, idx) => {
                 const isCorrect = idx === currentQuestion.correctIndex;
                 const isChosen = selectedOptIdx === idx;
                 let style =
@@ -990,21 +1202,35 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
                     {selectedOptIdx === currentQuestion.correctIndex ? (
                       <>
                         <CheckCircle2 className="h-4 w-4 text-jade" />
-                        <span className="text-jade">Correct — Judge Approves</span>
+                        <span className="text-jade">
+                          {pick({
+                            zh: '回答准确 — 评审官判定通过',
+                            en: 'Correct — Judge Approves',
+                            ko: '정답 — 심사위원 승인',
+                          })}
+                        </span>
                       </>
                     ) : (
                       <>
                         <XCircle className="h-4 w-4 text-hong-bright" />
                         <span className="text-hong-bright">
                           {selectedOptIdx === -1
-                            ? 'Time Expired — Judge Deducted'
-                            : 'Incorrect — Official Technical Ruling'}
+                            ? pick({
+                                zh: '作答超时 — 评审官扣分',
+                                en: 'Time Expired — Judge Deducted',
+                                ko: '시간 초과 — 감점 처리',
+                              })
+                            : pick({
+                                zh: '判断偏差 — 官方技术解析',
+                                en: 'Incorrect — Official Technical Ruling',
+                                ko: '오답 — 공식 기술 해설',
+                              })}
                         </span>
                       </>
                     )}
                   </div>
                   <p className="mt-1.5 text-xs leading-relaxed text-hanji/90">
-                    {currentQuestion.explanation}
+                    {getQExplanation(currentQuestion)}
                   </p>
                 </div>
 
@@ -1016,10 +1242,18 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
                   >
                     <span>
                       {questionIdx + 1 < activeQuestionList.length
-                        ? 'Next Question'
+                        ? pick({ zh: '下一题', en: 'Next Question', ko: '다음 문항' })
                         : phase === 'stage3-kyorugi'
-                          ? 'Receive 3-Judge Board Verdict'
-                          : 'Advance to Next Stage'}
+                          ? pick({
+                              zh: '听取三审官最终合议结果',
+                              en: 'Receive 3-Judge Board Verdict',
+                              ko: '3인 심사위원 최종 판정 확인',
+                            })
+                          : pick({
+                              zh: '进入下一考核阶段',
+                              en: 'Advance to Next Stage',
+                              ko: '다음 단계로 이동',
+                            })}
                     </span>
                     <ArrowRight className="h-4 w-4" />
                   </button>
@@ -1043,34 +1277,66 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
               {stageStats.passed ? (
                 <>
                   <Award className="h-4 w-4" />
-                  합격 · Simsa Board Approved Promotion
+                  {pick({
+                    zh: '合格 · 国技院三审官一致批准晋级',
+                    en: '합격 · Simsa Board Approved Promotion',
+                    ko: '합격 · 국기원 심사위원회 승급 승인',
+                  })}
                 </>
               ) : (
                 <>
                   <AlertTriangle className="h-4 w-4" />
-                  불합격 · Further Dojang Training Required
+                  {pick({
+                    zh: '未达标 · 请继续夯实道馆基本功',
+                    en: '불합격 · Further Dojang Training Required',
+                    ko: '불합격 · 추가 도장 수련이 필요합니다',
+                  })}
                 </>
               )}
             </div>
 
             <h3 className="font-display-regal text-3xl font-black text-hanji sm:text-4xl">
-              Final Evaluation: {stageStats.finalPct}%
+              {pick({
+                zh: `最终考核成绩：${stageStats.finalPct}%`,
+                en: `Final Evaluation: ${stageStats.finalPct}%`,
+                ko: `최종 심사 점수: ${stageStats.finalPct}%`,
+              })}
             </h3>
             <p className="mt-1 text-xs text-hanji-muted">
-              Board Score {stageStats.rawPct}%
-              {stageStats.bonusPct > 0
-                ? ` + ${stageStats.bonusPct}% Poomsae Arena Practical Mastery Credit`
-                : ''}{' '}
-              (Required to pass: {exam.passingPercent}%)
+              {locale === 'zh'
+                ? `考场得分 ${stageStats.rawPct}%${stageStats.bonusPct > 0 ? ` + ${stageStats.bonusPct}% 3D品势实演认证加分` : ''}（合格线：${exam.passingPercent}%）`
+                : locale === 'ko'
+                  ? `평가 점수 ${stageStats.rawPct}%${stageStats.bonusPct > 0 ? ` + ${stageStats.bonusPct}% 품새 실기 가산` : ''} (합격 기준: ${exam.passingPercent}%)`
+                  : `Board Score ${stageStats.rawPct}%${stageStats.bonusPct > 0 ? ` + ${stageStats.bonusPct}% Poomsae Arena Mastery Bonus` : ''} (Required: ${exam.passingPercent}%)`}
             </p>
           </div>
 
-          {/* Stage Breakdown Cards */}
           <div className="mt-6 grid gap-3 sm:grid-cols-3">
             {[
-              { label: 'Stage 1 · Technical Oral', stat: stageStats.s1 },
-              { label: 'Stage 2 · Poomsae Verification', stat: stageStats.s2 },
-              { label: 'Stage 3 · WT Kyorugi Rules', stat: stageStats.s3 },
+              {
+                label: pick({
+                  zh: '第一关 · 理论口试',
+                  en: 'Stage 1 · Technical Oral',
+                  ko: '1단계 · 이론 구술',
+                }),
+                stat: stageStats.s1,
+              },
+              {
+                label: pick({
+                  zh: '第二关 · 品势顺序',
+                  en: 'Stage 2 · Poomsae Verification',
+                  ko: '2단계 · 품새 검증',
+                }),
+                stat: stageStats.s2,
+              },
+              {
+                label: pick({
+                  zh: '第三关 · 实战判罚',
+                  en: 'Stage 3 · WT Kyorugi Rules',
+                  ko: '3단계 · WT 겨루기',
+                }),
+                stat: stageStats.s3,
+              },
             ].map((s, idx) => (
               <div
                 key={idx}
@@ -1093,11 +1359,14 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
             ))}
           </div>
 
-          {/* Judge Notes on Missed Questions */}
           {results.some((r) => !r.correct) && (
             <div className="mt-6 rounded-xl border border-white/10 bg-dojang-deep/80 p-5">
               <h4 className="mb-3 text-xs font-bold uppercase tracking-wider text-gold">
-                Examiner Corrections &amp; Study Notes
+                {pick({
+                  zh: '评审官错题讲评与纠错笔记',
+                  en: 'Examiner Corrections & Study Notes',
+                  ko: '심사위원 오답 해설 및 보완 노트',
+                })}
               </h4>
               <ul className="space-y-2.5 text-xs">
                 {results
@@ -1115,7 +1384,6 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
             </div>
           )}
 
-          {/* Action Bar */}
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             {stageStats.passed ? (
               <button
@@ -1124,7 +1392,11 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
                 className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-gold via-[#F5C754] to-[#E2A523] px-6 py-3 text-sm font-black uppercase tracking-wider text-obsidian shadow-[0_10px_24px_-8px_rgba(240,185,58,0.65)] transition hover:brightness-110"
               >
                 <Award className="h-4 w-4" />
-                Open Belt Ceremony &amp; Certificate
+                {pick({
+                  zh: '开启授带典礼并领取电子证书',
+                  en: 'Open Belt Ceremony & Certificate',
+                  ko: '승급 수여식 및 합격증 열기',
+                })}
               </button>
             ) : (
               <button
@@ -1133,7 +1405,11 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
                 className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-gold to-[#E2A523] px-6 py-3 text-sm font-black uppercase tracking-wider text-obsidian transition hover:brightness-110"
               >
                 <RotateCcw className="h-4 w-4" />
-                Retake Simsa Exam
+                {pick({
+                  zh: '重新挑战本级考核',
+                  en: 'Retake Simsa Exam',
+                  ko: '승급 심사 재도전',
+                })}
               </button>
             )}
 
@@ -1142,7 +1418,11 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
               onClick={onExit}
               className="rounded-xl border border-white/15 bg-white/5 px-5 py-3 text-sm font-semibold text-hanji transition hover:border-gold/40"
             >
-              Return to Belt Ladder
+              {pick({
+                zh: '返回 19 级带位梯队',
+                en: 'Return to Belt Ladder',
+                ko: '띠 승급 사다리로 복귀',
+              })}
             </button>
           </div>
         </div>

@@ -6,7 +6,9 @@ import {
   Check,
   CheckCircle2,
   Compass,
+  Dumbbell,
   Edit3,
+  Film,
   Flame,
   Play,
   Shield,
@@ -17,30 +19,21 @@ import {
   Trophy,
   Volume2,
 } from 'lucide-react';
-import type { BeltRankId, DailyQuest, PageProps } from '../types/taekwondo';
+import type { DailyQuest, PageProps } from '../types/taekwondo';
 import {
   BELT_ORDER,
   BELT_VISUALS,
+  DAN_BELT_IDS,
+  GEUP_BELT_IDS,
   useDojangStore,
 } from '../store/useDojangStore';
 import { DAILY_QUESTS, getBeltById } from '../data/curriculum';
 import { POOMSAE_LIST, getPoomsaeById } from '../data/poomsae';
 import { TECHNIQUES } from '../data/techniques';
 import { soundEngine } from '../audio/soundEngine';
+import { useI18n } from '../i18n';
 import { BeltBadge } from '../components/layout/BeltBadge';
-
-const FEATURED_BELT_MILESTONES: BeltRankId[] = [
-  '10-geup',
-  '8-geup',
-  '6-geup',
-  '4-geup',
-  '2-geup',
-  '1-geup',
-  '1-dan',
-  '2-dan',
-  '3-dan',
-  '9-dan',
-];
+import { KoreanTerm } from '../components/common/KoreanTerm';
 
 const FEATURED_FORM_IDS = [
   'taegeuk-1',
@@ -50,6 +43,26 @@ const FEATURED_FORM_IDS = [
   'koryo',
   'keumgang',
 ] as const;
+
+const FORM_ZH_FALLBACK: Record<string, string> = {
+  'taegeuk-1': '太极一章',
+  'taegeuk-2': '太极二章',
+  'taegeuk-3': '太极三章',
+  'taegeuk-4': '太极四章',
+  'taegeuk-5': '太极五章',
+  'taegeuk-6': '太极六章',
+  'taegeuk-7': '太极七章',
+  'taegeuk-8': '太极八章',
+  koryo: '高丽',
+  keumgang: '金刚',
+  taebaek: '太白',
+  pyongwon: '平原',
+  sipjin: '十进',
+  jitae: '地太',
+  chonkwon: '天拳',
+  hansoo: '汉水',
+  ilyeo: '一如',
+};
 
 function polarPoint(
   cx: number,
@@ -75,9 +88,12 @@ export function DojangHub({ onNavigate }: PageProps) {
     setPlayerName,
   } = useDojangStore();
 
+  const { locale, t, pick } = useI18n();
+
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState(state.playerName);
   const [saluteActive, setSaluteActive] = useState(false);
+  const [beltTrackTier, setBeltTrackTier] = useState<'geup' | 'dan'>('geup');
 
   const currentBeltData = getBeltById(state.currentBeltId);
   const recommendedFormId =
@@ -89,8 +105,29 @@ export function DojangHub({ onNavigate }: PageProps) {
 
   const maxPossibleStars = POOMSAE_LIST.length * 3;
   const totalTechniques = TECHNIQUES.length;
+  const completedDrillsCount = Object.keys(state.completedDrills).length;
 
-  // Aggregate live athlete telemetry
+  const recommendedFormLabel = pick({
+    zh: recommendedForm.nameZh ?? FORM_ZH_FALLBACK[recommendedForm.id],
+    en: recommendedForm.nameEn.split(' (')[0],
+    ko: recommendedForm.nameKo,
+  });
+
+  const currentBeltFullName =
+    locale === 'zh'
+      ? `${currentBeltVisual.shortNameZh} · ${currentBeltVisual.chineseName}`
+      : locale === 'ko'
+        ? currentBeltVisual.koreanName
+        : `${currentBeltVisual.shortName} · ${currentBeltVisual.englishName}`;
+
+  const nextBeltLabel = nextBeltVisual
+    ? locale === 'zh'
+      ? `${nextBeltVisual.shortNameZh} ${nextBeltVisual.chineseName}`
+      : locale === 'ko'
+        ? nextBeltVisual.koreanName
+        : `${nextBeltVisual.shortName} (${nextBeltVisual.englishName})`
+    : '';
+
   const stats = useMemo(() => {
     const records = Object.values(state.poomsaeRecords);
     const totalStars = records.reduce((sum, r) => sum + r.stars, 0);
@@ -114,31 +151,28 @@ export function DojangHub({ onNavigate }: PageProps) {
         ? state.masteredTechniqueIds.length / totalTechniques
         : 0;
 
-    // 5-pillar Mastery Radar metrics (floor ~20 so radar polygon reads cleanly on day 1)
     const radarAxes = [
       {
-        label: 'Poomsae',
-        ko: '품새',
+        label: t('hub.radarPoomsae'),
         value: Math.min(
           100,
           Math.round(22 + avgPoomsaeScore * 6.5 + formsScored * 3)
         ),
       },
       {
-        label: 'Kyorugi',
-        ko: '겨루기',
+        label: t('hub.radarKyorugi'),
         value: Math.min(
           100,
           Math.round(
             24 +
               Math.max(0, state.olympicRating - 1150) * 0.12 +
-              state.kyorugiWins * 10
+              state.kyorugiWins * 10 +
+              completedDrillsCount * 4
           )
         ),
       },
       {
-        label: 'WT Rules',
-        ko: '심판',
+        label: t('hub.radarRules'),
         value: Math.min(
           100,
           Math.round(
@@ -147,8 +181,7 @@ export function DojangHub({ onNavigate }: PageProps) {
         ),
       },
       {
-        label: 'Codex',
-        ko: '기술',
+        label: t('hub.radarCodex'),
         value: Math.min(
           100,
           Math.round(
@@ -157,8 +190,7 @@ export function DojangHub({ onNavigate }: PageProps) {
         ),
       },
       {
-        label: 'Simsa',
-        ko: '승급',
+        label: t('hub.radarSimsa'),
         value: Math.min(
           100,
           Math.round(18 + beltProgress * 0.72 + state.passedExamIds.length * 8)
@@ -173,7 +205,7 @@ export function DojangHub({ onNavigate }: PageProps) {
       refAccuracy,
       radarAxes,
     };
-  }, [state, totalTechniques]);
+  }, [state, totalTechniques, completedDrillsCount, t]);
 
   const handleDojangSalute = () => {
     soundEngine.unlockAudio();
@@ -201,7 +233,7 @@ export function DojangHub({ onNavigate }: PageProps) {
 
   const radarCx = 135;
   const radarCy = 128;
-  const radarR = 86;
+  const radarR = 84;
   const radarPolygon = stats.radarAxes
     .map((axis, idx) => {
       const p = polarPoint(
@@ -215,6 +247,8 @@ export function DojangHub({ onNavigate }: PageProps) {
     })
     .join(' ');
 
+  const activeBeltList = beltTrackTier === 'geup' ? GEUP_BELT_IDS : DAN_BELT_IDS;
+
   return (
     <div className="mx-auto max-w-[1440px] px-4 sm:px-6 pt-6 pb-10 space-y-8">
       {/* =================================================================== */}
@@ -226,58 +260,43 @@ export function DojangHub({ onNavigate }: PageProps) {
           alt="Kukkiwon Modern Heritage Neo-Dojang"
           className="absolute inset-0 h-full w-full object-cover object-center opacity-95 select-none pointer-events-none"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#090C12]/95 via-[#090C12]/72 to-[#090C12]/35 pointer-events-none" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#090C12]/95 via-[#090C12]/74 to-[#090C12]/35 pointer-events-none" />
         <div className="absolute inset-0 bg-gradient-to-t from-[#090C12] via-transparent to-transparent opacity-80 pointer-events-none" />
 
         <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 p-6 sm:p-8 lg:p-10 items-center">
           {/* Left Hero Copy & Mission Launch */}
           <div className="lg:col-span-7 space-y-5">
             <div className="flex flex-wrap items-center gap-2.5">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F0B93A]/40 bg-[#F0B93A]/12 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#FFD466]">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F0B93A]/40 bg-[#F0B93A]/12 px-3 py-1 text-[11px] font-semibold tracking-[0.08em] text-[#FFD466]">
                 <Sparkles className="h-3.5 w-3.5" />
-                Kukkiwon Standard · WT Olympic Rules
+                {t('hub.badge')}
               </span>
               <button
                 type="button"
                 onClick={handleDojangSalute}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-korean font-medium transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition-all cursor-pointer ${
                   saluteActive
                     ? 'border-[#FFD466] bg-[#F0B93A]/25 text-white scale-105'
                     : 'border-white/15 bg-white/[0.06] text-[#F5F2EB]/90 hover:border-[#F0B93A]/50 hover:text-[#FFD466]'
                 }`}
-                title="Play Traditional Dojang Bow Salute Audio"
               >
                 <Volume2 className="h-3.5 w-3.5 text-[#F0B93A]" />
-                {saluteActive
-                  ? '차렷 · 경례! (Kyeong-rye!)'
-                  : '도장 인사 · Charyeot, Kyeong-rye'}
+                {saluteActive ? t('hub.saluteActive') : t('hub.saluteIdle')}
               </button>
             </div>
 
             <div>
-              <p className="font-korean text-sm text-[#4C8DFF] font-medium tracking-wider mb-1">
-                세계태권도본부 국기원 · 정통 품새 &amp; 올림픽 겨루기
+              <p className="text-sm text-[#4C8DFF] font-medium tracking-wide mb-1">
+                {t('hub.koHeader')}
               </p>
-              <h1 className="font-display-regal text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-[#F5F2EB] leading-[1.1]">
-                MASTER THE WAY OF{' '}
+              <h1 className="font-display-regal text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-[#F5F2EB] leading-[1.12]">
+                {t('hub.heroTitleStart')}{' '}
                 <span className="bg-gradient-to-r from-[#4C8DFF] via-[#F5F2EB] to-[#FF5A67] bg-clip-text text-transparent">
-                  POOMSAE &amp; KYORUGI
+                  {t('hub.heroTitleAccent')}
                 </span>
               </h1>
               <p className="mt-3 max-w-2xl text-sm sm:text-base text-[#A9B2C3] leading-relaxed">
-                Train all{' '}
-                <strong className="text-[#F5F2EB]">
-                  {POOMSAE_LIST.length} official Kukkiwon Poomsae
-                </strong>{' '}
-                under WT 10.00-point scoring, battle on the{' '}
-                <strong className="text-[#F5F2EB]">
-                  8m×8m Olympic PSS Octagon
-                </strong>{' '}
-                under Best-of-3 rules, and earn your{' '}
-                <strong className="text-[#FFD466]">
-                  10th Geup → 9th Dan
-                </strong>{' '}
-                Simsa certifications.
+                {t('hub.heroDesc', { forms: POOMSAE_LIST.length })}
               </p>
             </div>
 
@@ -293,7 +312,7 @@ export function DojangHub({ onNavigate }: PageProps) {
                 className="group inline-flex items-center gap-2.5 rounded-xl bg-gradient-to-r from-[#1E6BFF] to-[#1552CC] px-5 py-3.5 text-sm font-semibold text-white shadow-lg chung-glow hover:brightness-110 transition-all cursor-pointer"
               >
                 <Play className="h-4 w-4 fill-current" />
-                <span>Train {recommendedForm.nameEn.split(' (')[0]}</span>
+                <span>{t('hub.ctaPoomsae', { form: recommendedFormLabel })}</span>
                 <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
               </button>
 
@@ -307,7 +326,20 @@ export function DojangHub({ onNavigate }: PageProps) {
                 className="group inline-flex items-center gap-2.5 rounded-xl border border-[#E63946]/55 bg-gradient-to-r from-[#E63946]/25 to-[#E63946]/10 px-5 py-3.5 text-sm font-semibold text-[#F5F2EB] hover:bg-[#E63946]/30 hover:border-[#FF5A67] transition-all cursor-pointer"
               >
                 <Swords className="h-4 w-4 text-[#FF7A84]" />
-                <span>Enter Olympic Octagon</span>
+                <span>{t('hub.ctaKyorugi')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.unlockAudio();
+                  soundEngine.playUiClick();
+                  onNavigate('kyorugi', { tab: 'drills' });
+                }}
+                className="inline-flex items-center gap-2 rounded-xl border border-[#22C58B]/40 bg-[#22C58B]/12 px-4 py-3.5 text-sm font-medium text-[#5CE1B1] hover:bg-[#22C58B]/22 transition-all cursor-pointer"
+              >
+                <Dumbbell className="h-4 w-4" />
+                <span>{t('hub.ctaDrills')}</span>
               </button>
 
               <button
@@ -320,25 +352,29 @@ export function DojangHub({ onNavigate }: PageProps) {
                 className="inline-flex items-center gap-2 rounded-xl border border-[#F0B93A]/35 bg-[#F0B93A]/10 px-4 py-3.5 text-sm font-medium text-[#FFD466] hover:bg-[#F0B93A]/20 transition-all cursor-pointer"
               >
                 <Award className="h-4 w-4" />
-                <span>Simsa Exam</span>
+                <span>{t('hub.ctaSimsa')}</span>
               </button>
             </div>
 
-            {/* Recommended Next Curriculum Callout */}
-            <div className="inline-flex flex-wrap items-center gap-3 rounded-xl border border-white/10 bg-[#090C12]/70 px-4 py-2.5 backdrop-blur-md text-xs">
-              <span className="rounded bg-[#1E6BFF]/20 px-2 py-0.5 font-semibold text-[#7CB0FF] uppercase tracking-wider text-[10px]">
-                Next Focus
+            {/* Recommended Next Curriculum Callout with clickable Korean pronunciation */}
+            <div className="inline-flex flex-wrap items-center gap-2.5 rounded-xl border border-white/10 bg-[#090C12]/72 px-4 py-2.5 backdrop-blur-md text-xs">
+              <span className="rounded bg-[#1E6BFF]/20 px-2 py-0.5 font-semibold text-[#7CB0FF] text-[10px]">
+                {t('hub.nextFocus')}
               </span>
-              <span className="font-korean text-[#FFD466] font-medium">
-                {recommendedForm.nameKo}
-                {recommendedForm.trigram
-                  ? ` · ${recommendedForm.trigram.hangul} (${recommendedForm.trigram.symbol})`
-                  : ` · ${recommendedForm.yeonmuseonGlyph}`}
-              </span>
+              <KoreanTerm
+                hangul={recommendedForm.nameKo}
+                romanization={recommendedForm.nameRoman}
+                size="xs"
+                variant="pill"
+              />
               <span className="text-white/25">|</span>
               <span className="text-[#A9B2C3]">
-                {recommendedForm.movementCount} Kukkiwon moves ·{' '}
-                {recommendedForm.summary}
+                {t('common.moves', { count: recommendedForm.movementCount })} ·{' '}
+                {pick({
+                  zh: recommendedForm.summaryZh,
+                  en: recommendedForm.summary,
+                  ko: recommendedForm.summaryKo,
+                })}
               </span>
             </div>
           </div>
@@ -346,11 +382,16 @@ export function DojangHub({ onNavigate }: PageProps) {
           {/* Right Athlete Rank Dossier Panel */}
           <div className="lg:col-span-5">
             <div className="hud-card rounded-2xl p-5 sm:p-6 space-y-5 border-[#F0B93A]/20">
-              {/* Athlete Identity Header */}
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
-                  <div className="text-[11px] uppercase tracking-[0.14em] text-[#A9B2C3]">
-                    {currentBeltData?.title ?? 'Registered Kukkiwon Athlete'}
+                  <div className="text-[11px] uppercase tracking-[0.12em] text-[#A9B2C3]">
+                    {currentBeltData
+                      ? pick({
+                          zh: currentBeltData.titleZh,
+                          en: currentBeltData.title,
+                          ko: currentBeltData.titleKo,
+                        })
+                      : t('hub.athleteDefaultTitle')}
                   </div>
                   {editingName ? (
                     <form
@@ -394,21 +435,22 @@ export function DojangHub({ onNavigate }: PageProps) {
 
                 <div className="flex items-center gap-1.5 rounded-full border border-[#F0B93A]/35 bg-[#F0B93A]/10 px-2.5 py-1 text-xs font-score text-[#FFD466]">
                   <Flame className="h-3.5 w-3.5" />
-                  <span>{state.streakDays}d Streak</span>
+                  <span>{t('hub.streakLabel', { days: state.streakDays })}</span>
                 </div>
               </div>
 
               {/* Belt Showcase & XP Bar */}
               <div className="rounded-xl border border-white/10 bg-[#090C12]/65 p-4 space-y-3">
                 <div className="flex items-center justify-between gap-3">
-                  <div>
+                  <div className="space-y-1">
                     <div className="text-sm font-bold text-[#F5F2EB]">
-                      {currentBeltVisual.shortName} ·{' '}
-                      {currentBeltVisual.englishName}
+                      {currentBeltFullName}
                     </div>
-                    <div className="font-korean text-xs text-[#FFD466] mt-0.5">
-                      {currentBeltVisual.koreanName}
-                    </div>
+                    <KoreanTerm
+                      hangul={currentBeltVisual.koreanName}
+                      size="xs"
+                      variant="inline"
+                    />
                   </div>
                   <BeltBadge beltId={state.currentBeltId} size="lg" />
                 </div>
@@ -417,8 +459,8 @@ export function DojangHub({ onNavigate }: PageProps) {
                   <div className="flex items-center justify-between text-[11px] mb-1.5">
                     <span className="text-[#A9B2C3]">
                       {nextBeltVisual
-                        ? `Progress to ${nextBeltVisual.shortName} (${nextBeltVisual.koreanName})`
-                        : 'Supreme 9th Dan Grandmaster'}
+                        ? t('hub.progressTo', { belt: nextBeltLabel })
+                        : t('hub.supremeMaster')}
                     </span>
                     <span className="font-score font-semibold text-[#FFD466]">
                       {state.xp}
@@ -435,11 +477,11 @@ export function DojangHub({ onNavigate }: PageProps) {
               </div>
 
               {/* 4 Live Telemetry Tiles */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-2 gap-2.5">
                 <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3">
                   <div className="flex items-center gap-1.5 text-[11px] text-[#A9B2C3]">
                     <Star className="h-3.5 w-3.5 text-[#F0B93A]" />
-                    <span>Poomsae Stars</span>
+                    <span>{t('hub.statPoomsaeStars')}</span>
                   </div>
                   <div className="mt-1 font-score text-lg font-bold text-[#F5F2EB]">
                     {stats.totalStars}
@@ -453,7 +495,7 @@ export function DojangHub({ onNavigate }: PageProps) {
                 <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3">
                   <div className="flex items-center gap-1.5 text-[11px] text-[#A9B2C3]">
                     <Trophy className="h-3.5 w-3.5 text-[#4C8DFF]" />
-                    <span>WT Elo Rating</span>
+                    <span>{t('hub.statElo')}</span>
                   </div>
                   <div className="mt-1 font-score text-lg font-bold text-[#F5F2EB]">
                     {state.olympicRating}
@@ -466,7 +508,7 @@ export function DojangHub({ onNavigate }: PageProps) {
                 <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3">
                   <div className="flex items-center gap-1.5 text-[11px] text-[#A9B2C3]">
                     <BookOpen className="h-3.5 w-3.5 text-[#22C58B]" />
-                    <span>Codex Mastered</span>
+                    <span>{t('hub.statCodex')}</span>
                   </div>
                   <div className="mt-1 font-score text-lg font-bold text-[#F5F2EB]">
                     {state.masteredTechniqueIds.length}
@@ -480,7 +522,7 @@ export function DojangHub({ onNavigate }: PageProps) {
                 <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3">
                   <div className="flex items-center gap-1.5 text-[11px] text-[#A9B2C3]">
                     <Target className="h-3.5 w-3.5 text-[#FF7A84]" />
-                    <span>Referee Eye</span>
+                    <span>{t('hub.statReferee')}</span>
                   </div>
                   <div className="mt-1 font-score text-lg font-bold text-[#F5F2EB]">
                     {state.refereeAttempted > 0 ? `${stats.refAccuracy}%` : '—'}
@@ -496,100 +538,165 @@ export function DojangHub({ onNavigate }: PageProps) {
       </section>
 
       {/* =================================================================== */}
-      {/* 2. BELT PROGRESSION TRACK (GEUP → DAN JOURNEY)                      */}
+      {/* 2. COMPLETE 10-GEUP COLOR BELT + 9-DAN BELT PROGRESSION TRACK       */}
       {/* =================================================================== */}
       <section className="hud-card rounded-2xl p-5 sm:p-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-5">
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Award className="h-4 w-4 text-[#F0B93A]" />
               <h2 className="font-display-regal text-base sm:text-lg font-bold tracking-wide text-[#F5F2EB]">
-                KUKKIWON BELT PROGRESSION TRACK
+                {t('hub.beltTrackTitle')}
               </h2>
-              <span className="font-korean text-xs text-[#A9B2C3]">
-                10급 → 9단 승급 로드맵
-              </span>
+              <KoreanTerm hangul="승급 심사" size="xs" variant="pill" />
             </div>
-            <p className="text-xs text-[#A9B2C3] mt-0.5">
-              All {POOMSAE_LIST.length} forms are open in Free-Play Training. Pass official Simsa Promotion Boards to earn your Geup &amp; Dan rank certificates.
+            <p className="text-xs text-[#A9B2C3] mt-1 max-w-3xl">
+              {t('hub.beltTrackSub')}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              soundEngine.playUiClick();
-              onNavigate('simsa');
-            }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#F0B93A]/40 bg-[#F0B93A]/10 px-3.5 py-2 text-xs font-semibold text-[#FFD466] hover:bg-[#F0B93A]/20 transition-colors cursor-pointer shrink-0"
-          >
-            <span>Open Full 19-Rank Ladder</span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </button>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {/* Tier Toggle: All 10 Geup Belts vs 9 Black Belt Dan Ranks */}
+            <div className="inline-flex rounded-lg border border-white/12 bg-[#090C12]/80 p-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  setBeltTrackTier('geup');
+                }}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                  beltTrackTier === 'geup'
+                    ? 'bg-[#F0B93A] text-[#090C12]'
+                    : 'text-[#A9B2C3] hover:text-white'
+                }`}
+              >
+                {t('hub.beltTabGeup')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  setBeltTrackTier('dan');
+                }}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                  beltTrackTier === 'dan'
+                    ? 'bg-[#F0B93A] text-[#090C12]'
+                    : 'text-[#A9B2C3] hover:text-white'
+                }`}
+              >
+                {t('hub.beltTabDan')}
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playUiClick();
+                onNavigate('simsa');
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#F0B93A]/40 bg-[#F0B93A]/10 px-3.5 py-2 text-xs font-semibold text-[#FFD466] hover:bg-[#F0B93A]/20 transition-colors cursor-pointer"
+            >
+              <span>{t('hub.openLadder')}</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-2.5">
-          {FEATURED_BELT_MILESTONES.map((beltId) => {
+        {/* ALL 10 Geup Belts (10th White -> 9th White-Yellow -> 8th Yellow -> 7th Yellow-Green -> 6th Green -> 5th Green-Blue -> 4th Blue -> 3rd Blue-Red -> 2nd Red -> 1st Red-Black) OR ALL 9 Dan Belts */}
+        <div
+          className={`grid gap-2.5 ${
+            beltTrackTier === 'geup'
+              ? 'grid-cols-2 sm:grid-cols-5 lg:grid-cols-10'
+              : 'grid-cols-3 sm:grid-cols-5 lg:grid-cols-9'
+          }`}
+        >
+          {activeBeltList.map((beltId) => {
             const visual = BELT_VISUALS[beltId];
             const currentOrder = currentBeltVisual.order;
             const isCurrent = beltId === state.currentBeltId;
             const isEarned = visual.order < currentOrder;
+            const rankTitle =
+              locale === 'zh'
+                ? visual.shortNameZh
+                : locale === 'ko'
+                  ? visual.koreanName.split(' ')[0]
+                  : visual.shortName;
+            const colorName =
+              locale === 'zh'
+                ? visual.chineseName.split(' ')[0]
+                : locale === 'ko'
+                  ? visual.koreanName.split(' ').slice(1).join(' ')
+                  : visual.englishName.replace(' Belt', '').replace(' — ', ' ');
+
             return (
-              <button
+              <div
                 key={beltId}
-                type="button"
+                role="button"
+                tabIndex={0}
                 onClick={() => {
                   soundEngine.playUiClick();
-                  onNavigate('simsa');
+                  onNavigate('simsa', { beltId });
                 }}
-                className={`group flex flex-col items-center gap-2 rounded-xl border p-3 text-center transition-all cursor-pointer ${
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onNavigate('simsa', { beltId });
+                  }
+                }}
+                className={`group flex flex-col items-center justify-between gap-2 rounded-xl border p-3 text-center transition-all cursor-pointer ${
                   isCurrent
                     ? 'border-[#F0B93A] bg-[#F0B93A]/14 gold-glow'
                     : isEarned
                       ? 'border-[#22C58B]/35 bg-[#22C58B]/8'
-                      : 'border-white/[0.08] bg-[#090C12]/55 hover:border-white/25'
+                      : 'border-white/[0.08] bg-[#090C12]/55 hover:border-white/25 hover:bg-[#111722]'
                 }`}
               >
-                <div className="relative">
+                <div className="relative pt-0.5">
                   <BeltBadge beltId={beltId} size="sm" />
                   {isEarned && (
-                    <CheckCircle2 className="absolute -right-2 -top-2 h-3.5 w-3.5 text-[#22C58B] bg-[#090C12] rounded-full" />
+                    <CheckCircle2 className="absolute -right-2 -top-1.5 h-3.5 w-3.5 text-[#22C58B] bg-[#090C12] rounded-full" />
                   )}
                 </div>
-                <div>
+
+                <div className="space-y-0.5">
                   <div
-                    className={`text-[11px] font-bold ${
+                    className={`text-xs font-bold leading-tight ${
                       isCurrent ? 'text-[#FFD466]' : 'text-[#F5F2EB]'
                     }`}
                   >
-                    {visual.shortName}
+                    {rankTitle}
                   </div>
-                  <div className="font-korean text-[10px] text-[#A9B2C3]">
-                    {visual.koreanName.split(' ')[0]}
+                  <div className="text-[11px] font-medium text-[#A9B2C3] leading-tight">
+                    {colorName}
                   </div>
                 </div>
-              </button>
+
+                <KoreanTerm
+                  hangul={visual.koreanName}
+                  label={visual.koreanName.split(' ').slice(1).join(' ') || visual.koreanName}
+                  size="xs"
+                  variant="inline"
+                  className="text-[10px] opacity-85"
+                />
+              </div>
             );
           })}
         </div>
       </section>
 
       {/* =================================================================== */}
-      {/* 3. FOUR AAA QUICK-LAUNCH ACADEMY MODULES                            */}
+      {/* 3. FOUR AAA QUICK-LAUNCH 3D ACADEMY MODULES                         */}
       {/* =================================================================== */}
       <section className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="font-display-regal text-lg sm:text-xl font-bold tracking-wide text-[#F5F2EB]">
-              ACADEMY TRAINING ARENAS
-            </h2>
-            <p className="text-xs text-[#A9B2C3]">
-              Choose your discipline — Poomsae choreography, Olympic PSS sparring, Kukkiwon biomechanics, or Promotion Board exams.
-            </p>
-          </div>
+        <div>
+          <h2 className="font-display-regal text-lg sm:text-xl font-bold tracking-wide text-[#F5F2EB]">
+            {t('hub.arenasTitle')}
+          </h2>
+          <p className="text-xs text-[#A9B2C3] mt-0.5">{t('hub.arenasSub')}</p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {/* Card 1: Poomsae Arena */}
+          {/* Card 1: 3D Poomsae Arena */}
           <div
             onClick={() => {
               soundEngine.unlockAudio();
@@ -608,37 +715,49 @@ export function DojangHub({ onNavigate }: PageProps) {
           >
             <div className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full bg-[#1E6BFF]/18 blur-2xl group-hover:bg-[#1E6BFF]/28 transition-colors" />
             <div className="relative z-10 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-2 rounded-lg border border-[#1E6BFF]/40 bg-[#1E6BFF]/15 px-2.5 py-1 text-xs font-semibold text-[#7CB0FF]">
-                  <Shield className="h-3.5 w-3.5" />
-                  POOMSAE STUDIO · 품새
-                </span>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E6BFF]/40 bg-[#1E6BFF]/15 px-2.5 py-1 text-xs font-semibold text-[#7CB0FF]">
+                    <Shield className="h-3.5 w-3.5" />
+                    {t('hub.cardPoomsaeTag')}
+                  </span>
+                  <KoreanTerm hangul="품새" size="xs" variant="badge" />
+                </div>
                 <span className="font-score text-xs text-[#A9B2C3]">
-                  {stats.formsScored}/{POOMSAE_LIST.length} FORMS SCORED
+                  {t('hub.cardPoomsaeCount', {
+                    done: stats.formsScored,
+                    total: POOMSAE_LIST.length,
+                  })}
                 </span>
               </div>
 
               <h3 className="text-xl font-bold text-[#F5F2EB] group-hover:text-[#7CB0FF] transition-colors">
-                Kukkiwon Poomsae Arena
+                {t('hub.cardPoomsaeTitle')}
               </h3>
               <p className="text-sm text-[#A9B2C3] leading-relaxed">
-                Articulated 2.5D Dobok kinematics, interactive Yeonmuseon floor diagrams, WT 10.00-point live rhythm execution, and International Referee Eye fault-spotting across Taegeuk 1–8 &amp; all 9 Dan forms.
+                {t('hub.cardPoomsaeDesc')}
               </p>
             </div>
 
-            <div className="relative z-10 mt-5 pt-4 border-t border-white/10 flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs text-[#A9B2C3]">
-                <span className="rounded bg-white/[0.06] px-2 py-0.5">Master Study</span>
-                <span className="rounded bg-white/[0.06] px-2 py-0.5">WT 10.00 Game</span>
-                <span className="rounded bg-white/[0.06] px-2 py-0.5">Referee Eye</span>
+            <div className="relative z-10 mt-5 pt-4 border-t border-white/10 flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#A9B2C3]">
+                <span className="rounded bg-white/[0.06] px-2 py-0.5">
+                  {t('hub.cardPoomsaePill1')}
+                </span>
+                <span className="rounded bg-white/[0.06] px-2 py-0.5">
+                  {t('hub.cardPoomsaePill2')}
+                </span>
+                <span className="rounded bg-white/[0.06] px-2 py-0.5">
+                  {t('hub.cardPoomsaePill3')}
+                </span>
               </div>
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#7CB0FF] group-hover:translate-x-1 transition-transform">
-                Enter <ArrowRight className="h-3.5 w-3.5" />
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#7CB0FF] group-hover:translate-x-1 transition-transform shrink-0">
+                {t('common.enter')} <ArrowRight className="h-3.5 w-3.5" />
               </span>
             </div>
           </div>
 
-          {/* Card 2: Kyorugi Octagon */}
+          {/* Card 2: 3D Kyorugi Octagon */}
           <div
             onClick={() => {
               soundEngine.unlockAudio();
@@ -663,32 +782,41 @@ export function DojangHub({ onNavigate }: PageProps) {
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0D131F] via-[#0D131F]/80 to-[#0D131F]/45" />
 
             <div className="relative z-10 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-2 rounded-lg border border-[#E63946]/45 bg-[#E63946]/20 px-2.5 py-1 text-xs font-semibold text-[#FF7A84]">
-                  <Swords className="h-3.5 w-3.5" />
-                  OLYMPIC KYORUGI · 겨루기
-                </span>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#E63946]/45 bg-[#E63946]/20 px-2.5 py-1 text-xs font-semibold text-[#FF7A84]">
+                    <Swords className="h-3.5 w-3.5" />
+                    {t('hub.cardKyorugiTag')}
+                  </span>
+                  <KoreanTerm hangul="겨루기" size="xs" variant="badge" />
+                </div>
                 <span className="font-score text-xs text-[#FFD466]">
                   ELO {state.olympicRating}
                 </span>
               </div>
 
               <h3 className="text-xl font-bold text-[#F5F2EB] group-hover:text-[#FF7A84] transition-colors">
-                WT Olympic Kyorugi Octagon
+                {t('hub.cardKyorugiTitle')}
               </h3>
               <p className="text-sm text-[#A9B2C3] leading-relaxed">
-                Real-time 60fps sparring on an 8m×8m octagonal mat with PSS electronic impact thresholds (1–5 pts), Best-of-3 rounds, 12-pt PTG, Gam-jeom enforcement, Instant Video Replay (IVR), and Center Referee Lab.
+                {t('hub.cardKyorugiDesc')}
               </p>
             </div>
 
-            <div className="relative z-10 mt-5 pt-4 border-t border-white/10 flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs text-[#A9B2C3]">
-                <span className="rounded bg-white/[0.08] px-2 py-0.5">Best-of-3</span>
-                <span className="rounded bg-white/[0.08] px-2 py-0.5">IVR Replay</span>
-                <span className="rounded bg-white/[0.08] px-2 py-0.5">Referee Lab</span>
+            <div className="relative z-10 mt-5 pt-4 border-t border-white/10 flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#A9B2C3]">
+                <span className="rounded bg-white/[0.08] px-2 py-0.5">
+                  {t('hub.cardKyorugiPill1')}
+                </span>
+                <span className="rounded bg-white/[0.08] px-2 py-0.5">
+                  {t('hub.cardKyorugiPill2')}
+                </span>
+                <span className="rounded bg-white/[0.08] px-2 py-0.5">
+                  {t('hub.cardKyorugiPill3')}
+                </span>
               </div>
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#FF7A84] group-hover:translate-x-1 transition-transform">
-                Fight <ArrowRight className="h-3.5 w-3.5" />
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#FF7A84] group-hover:translate-x-1 transition-transform shrink-0">
+                {t('common.fight')} <ArrowRight className="h-3.5 w-3.5" />
               </span>
             </div>
           </div>
@@ -712,32 +840,44 @@ export function DojangHub({ onNavigate }: PageProps) {
           >
             <div className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full bg-[#22C58B]/14 blur-2xl group-hover:bg-[#22C58B]/24 transition-colors" />
             <div className="relative z-10 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-2 rounded-lg border border-[#22C58B]/40 bg-[#22C58B]/15 px-2.5 py-1 text-xs font-semibold text-[#5CE1B1]">
-                  <BookOpen className="h-3.5 w-3.5" />
-                  TECHNIQUE CODEX · 기술도감
-                </span>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#22C58B]/40 bg-[#22C58B]/15 px-2.5 py-1 text-xs font-semibold text-[#5CE1B1]">
+                    <BookOpen className="h-3.5 w-3.5" />
+                    {t('hub.cardCodexTag')}
+                  </span>
+                  <KoreanTerm hangul="기술도감" size="xs" variant="badge" />
+                </div>
                 <span className="font-score text-xs text-[#A9B2C3]">
-                  {state.masteredTechniqueIds.length}/{totalTechniques} MASTERED
+                  {t('hub.cardCodexCount', {
+                    done: state.masteredTechniqueIds.length,
+                    total: totalTechniques,
+                  })}
                 </span>
               </div>
 
               <h3 className="text-xl font-bold text-[#F5F2EB] group-hover:text-[#5CE1B1] transition-colors">
-                Biomechanics, Palgwae &amp; Hangul Blitz
+                {t('hub.cardCodexTitle')}
               </h3>
               <p className="text-sm text-[#A9B2C3] leading-relaxed">
-                Explore {totalTechniques} Kukkiwon stances, blocks, strikes, and kicks with vector biomechanical blueprints, Korean audio pronunciation, the 8-Trigram Palgwae Philosophy Compass, and 60s Terminology Blitz.
+                {t('hub.cardCodexDesc', { total: totalTechniques })}
               </p>
             </div>
 
-            <div className="relative z-10 mt-5 pt-4 border-t border-white/10 flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs text-[#A9B2C3]">
-                <span className="rounded bg-white/[0.06] px-2 py-0.5">Palgwae Wheel</span>
-                <span className="rounded bg-white/[0.06] px-2 py-0.5">WT Rulebook</span>
-                <span className="rounded bg-white/[0.06] px-2 py-0.5">Blitz Drill</span>
+            <div className="relative z-10 mt-5 pt-4 border-t border-white/10 flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#A9B2C3]">
+                <span className="rounded bg-white/[0.06] px-2 py-0.5">
+                  {t('hub.cardCodexPill1')}
+                </span>
+                <span className="rounded bg-white/[0.06] px-2 py-0.5">
+                  {t('hub.cardCodexPill2')}
+                </span>
+                <span className="rounded bg-white/[0.06] px-2 py-0.5">
+                  {t('hub.cardCodexPill3')}
+                </span>
               </div>
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#5CE1B1] group-hover:translate-x-1 transition-transform">
-                Study <ArrowRight className="h-3.5 w-3.5" />
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#5CE1B1] group-hover:translate-x-1 transition-transform shrink-0">
+                {t('common.study')} <ArrowRight className="h-3.5 w-3.5" />
               </span>
             </div>
           </div>
@@ -761,34 +901,92 @@ export function DojangHub({ onNavigate }: PageProps) {
           >
             <div className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full bg-[#F0B93A]/15 blur-2xl group-hover:bg-[#F0B93A]/25 transition-colors" />
             <div className="relative z-10 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-2 rounded-lg border border-[#F0B93A]/45 bg-[#F0B93A]/15 px-2.5 py-1 text-xs font-semibold text-[#FFD466]">
-                  <Award className="h-3.5 w-3.5" />
-                  SIMSA PROMOTION HALL · 승급심사
-                </span>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#F0B93A]/45 bg-[#F0B93A]/15 px-2.5 py-1 text-xs font-semibold text-[#FFD466]">
+                    <Award className="h-3.5 w-3.5" />
+                    {t('hub.cardSimsaTag')}
+                  </span>
+                  <KoreanTerm hangul="승급심사" size="xs" variant="badge" />
+                </div>
                 <span className="font-score text-xs text-[#FFD466]">
-                  {state.passedExamIds.length} EXAMS PASSED
+                  {t('hub.cardSimsaCount', {
+                    count: state.passedExamIds.length,
+                  })}
                 </span>
               </div>
 
               <h3 className="text-xl font-bold text-[#F5F2EB] group-hover:text-[#FFD466] transition-colors">
-                Official Geup &amp; Dan Promotion Board
+                {t('hub.cardSimsaTitle')}
               </h3>
               <p className="text-sm text-[#A9B2C3] leading-relaxed">
-                Face the 3-Judge Kukkiwon Examination Board across Korean terminology oral, Poomsae verification, and WT Kyorugi tactical judgment to unlock your next belt and official printable digital Dan/Geup Certificate.
+                {t('hub.cardSimsaDesc')}
               </p>
             </div>
 
-            <div className="relative z-10 mt-5 pt-4 border-t border-white/10 flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs text-[#A9B2C3]">
-                <span className="rounded bg-white/[0.06] px-2 py-0.5">3-Judge Board</span>
-                <span className="rounded bg-white/[0.06] px-2 py-0.5">Belt Ceremony</span>
-                <span className="rounded bg-white/[0.06] px-2 py-0.5">Certificate</span>
+            <div className="relative z-10 mt-5 pt-4 border-t border-white/10 flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#A9B2C3]">
+                <span className="rounded bg-white/[0.06] px-2 py-0.5">
+                  {t('hub.cardSimsaPill1')}
+                </span>
+                <span className="rounded bg-white/[0.06] px-2 py-0.5">
+                  {t('hub.cardSimsaPill2')}
+                </span>
+                <span className="rounded bg-white/[0.06] px-2 py-0.5">
+                  {t('hub.cardSimsaPill3')}
+                </span>
               </div>
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#FFD466] group-hover:translate-x-1 transition-transform">
-                Challenge <ArrowRight className="h-3.5 w-3.5" />
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#FFD466] group-hover:translate-x-1 transition-transform shrink-0">
+                {t('common.challenge')} <ArrowRight className="h-3.5 w-3.5" />
               </span>
             </div>
+          </div>
+        </div>
+
+        {/* Highlight Banner: 3D Match Replay Studio + Belt Fundamental Drills */}
+        <div className="hud-card rounded-2xl p-5 border-[#4C8DFF]/25 bg-gradient-to-r from-[#1E6BFF]/10 via-[#111722] to-[#E63946]/10 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#4C8DFF]/40 bg-[#1E6BFF]/15 text-[#7CB0FF]">
+              <Film className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-base font-bold text-[#F5F2EB]">
+                  {t('hub.replayBannerTitle')}
+                </h3>
+                <KoreanTerm hangul="전술 복기" size="xs" variant="pill" />
+              </div>
+              <p className="text-xs sm:text-sm text-[#A9B2C3] mt-0.5 max-w-3xl">
+                {t('hub.replayBannerDesc')}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.unlockAudio();
+                soundEngine.playUiClick();
+                onNavigate('kyorugi', { tab: 'drills' });
+              }}
+              className="inline-flex items-center gap-2 rounded-xl border border-[#22C58B]/40 bg-[#22C58B]/12 px-4 py-2.5 text-xs font-semibold text-[#5CE1B1] hover:bg-[#22C58B]/22 transition-all cursor-pointer"
+            >
+              <Dumbbell className="h-4 w-4" />
+              <span>{t('hub.drillsBannerCta')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.unlockAudio();
+                soundEngine.playUiClick();
+                onNavigate('kyorugi', { tab: 'replay' });
+              }}
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#1E6BFF] to-[#1552CC] px-4 py-2.5 text-xs font-semibold text-white shadow hover:brightness-110 transition-all cursor-pointer"
+            >
+              <Film className="h-4 w-4" />
+              <span>{t('hub.replayBannerCta')}</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
           </div>
         </div>
       </section>
@@ -797,25 +995,26 @@ export function DojangHub({ onNavigate }: PageProps) {
       {/* 4. DAILY DOJANG QUESTS & KUKKIWON MASTERY RADAR                     */}
       {/* =================================================================== */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Daily Quests from kukkiwon-data */}
+        {/* Daily Quests */}
         <div className="lg:col-span-7 hud-card rounded-2xl p-6 space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Compass className="h-4 w-4 text-[#F0B93A]" />
                 <h2 className="font-display-regal text-base sm:text-lg font-bold tracking-wide text-[#F5F2EB]">
-                  DAILY DOJANG QUESTS
+                  {t('hub.questsTitle')}
                 </h2>
-                <span className="font-korean text-xs text-[#A9B2C3]">
-                  일일 수련 과제
-                </span>
+                <KoreanTerm hangul="일일 수련" size="xs" variant="inline" />
               </div>
               <p className="text-xs text-[#A9B2C3] mt-0.5">
-                Complete daily technical drills to accelerate your XP toward the next Simsa promotion.
+                {t('hub.questsSub')}
               </p>
             </div>
-            <span className="font-score text-xs text-[#FFD466] rounded-full border border-[#F0B93A]/35 bg-[#F0B93A]/10 px-2.5 py-1">
-              {state.completedQuestIds.length}/{DAILY_QUESTS.length} CLAIMED
+            <span className="font-score text-xs text-[#FFD466] rounded-full border border-[#F0B93A]/35 bg-[#F0B93A]/10 px-2.5 py-1 shrink-0">
+              {t('hub.questsClaimed', {
+                done: state.completedQuestIds.length,
+                total: DAILY_QUESTS.length,
+              })}
             </span>
           </div>
 
@@ -844,14 +1043,22 @@ export function DojangHub({ onNavigate }: PageProps) {
                     <div className="space-y-1 flex-1">
                       <div className="flex items-center gap-2">
                         <span className="text-sm font-semibold text-[#F5F2EB]">
-                          {quest.title}
+                          {pick({
+                            zh: quest.titleZh,
+                            en: quest.title,
+                            ko: quest.titleKo,
+                          })}
                         </span>
                         <span className="rounded bg-[#F0B93A]/15 px-1.5 py-0.5 font-score text-[10px] font-semibold text-[#FFD466]">
                           +{quest.xpReward} XP
                         </span>
                       </div>
                       <p className="text-xs text-[#A9B2C3]">
-                        {quest.description}
+                        {pick({
+                          zh: quest.descriptionZh,
+                          en: quest.description,
+                          ko: quest.descriptionKo,
+                        })}
                       </p>
                       <div className="pt-1 flex items-center gap-2.5">
                         <div className="h-1.5 flex-1 max-w-[220px] overflow-hidden rounded-full bg-white/10">
@@ -867,7 +1074,8 @@ export function DojangHub({ onNavigate }: PageProps) {
                           />
                         </div>
                         <span className="font-score text-[11px] text-[#A9B2C3]">
-                          {Math.min(progress, quest.targetCount)} / {quest.targetCount}
+                          {Math.min(progress, quest.targetCount)} /{' '}
+                          {quest.targetCount}
                         </span>
                       </div>
                     </div>
@@ -876,7 +1084,7 @@ export function DojangHub({ onNavigate }: PageProps) {
                       {isClaimed ? (
                         <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#22C58B]/35 bg-[#22C58B]/15 px-3 py-1.5 text-xs font-semibold text-[#5CE1B1]">
                           <CheckCircle2 className="h-3.5 w-3.5" />
-                          Claimed
+                          {t('common.claimed')}
                         </span>
                       ) : isReady ? (
                         <button
@@ -885,7 +1093,7 @@ export function DojangHub({ onNavigate }: PageProps) {
                           className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#F0B93A] to-[#FFD466] px-3.5 py-1.5 text-xs font-bold text-[#090C12] shadow hover:brightness-110 transition-all cursor-pointer"
                         >
                           <Sparkles className="h-3.5 w-3.5" />
-                          Claim +{quest.xpReward} XP
+                          {t('common.claimXp', { xp: quest.xpReward })}
                         </button>
                       ) : (
                         <button
@@ -901,7 +1109,7 @@ export function DojangHub({ onNavigate }: PageProps) {
                           }}
                           className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.05] px-3 py-1.5 text-xs font-medium text-[#F5F2EB] hover:border-[#4C8DFF]/60 hover:text-[#7CB0FF] transition-colors cursor-pointer"
                         >
-                          <span>Start</span>
+                          <span>{t('common.start')}</span>
                           <ArrowRight className="h-3.5 w-3.5" />
                         </button>
                       )}
@@ -916,29 +1124,24 @@ export function DojangHub({ onNavigate }: PageProps) {
         {/* Kukkiwon 5-Pillar Mastery Radar */}
         <div className="lg:col-span-5 hud-card rounded-2xl p-6 flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Shield className="h-4 w-4 text-[#4C8DFF]" />
                 <h2 className="font-display-regal text-base sm:text-lg font-bold tracking-wide text-[#F5F2EB]">
-                  MASTERY RADAR
+                  {t('hub.radarTitle')}
                 </h2>
               </div>
-              <span className="font-korean text-xs text-[#A9B2C3]">
-                태권도 역량 지표
-              </span>
+              <KoreanTerm hangul="태권도 역량" size="xs" variant="inline" />
             </div>
-            <p className="text-xs text-[#A9B2C3] mt-0.5">
-              Live balanced progression across forms, sparring, WT rules, biomechanics, and Simsa rank.
-            </p>
+            <p className="text-xs text-[#A9B2C3] mt-0.5">{t('hub.radarSub')}</p>
           </div>
 
-          {/* Crisp SVG Pentagon Radar */}
           <div className="my-3 flex items-center justify-center">
             <svg
               viewBox="0 0 270 250"
               className="w-full max-w-[300px] h-auto"
               role="img"
-              aria-label="Kukkiwon 5-Pillar Mastery Radar"
+              aria-label={t('hub.radarTitle')}
             >
               {[0.25, 0.5, 0.75, 1].map((scale) => {
                 const pts = stats.radarAxes
@@ -975,7 +1178,7 @@ export function DojangHub({ onNavigate }: PageProps) {
                 const lbl = polarPoint(
                   radarCx,
                   radarCy,
-                  radarR + 24,
+                  radarR + 25,
                   i,
                   stats.radarAxes.length
                 );
@@ -1046,20 +1249,26 @@ export function DojangHub({ onNavigate }: PageProps) {
           <div className="space-y-3">
             {currentBeltData && (
               <div className="rounded-xl border border-[#F0B93A]/20 bg-[#F0B93A]/[0.05] px-4 py-3 text-xs text-[#F5F2EB]/90 italic">
-                “{currentBeltData.philosophy}”
+                “
+                {pick({
+                  zh: currentBeltData.philosophyZh,
+                  en: currentBeltData.philosophy,
+                  ko: currentBeltData.philosophyKo,
+                })}
+                ”
               </div>
             )}
             <div className="rounded-xl border border-white/[0.08] bg-[#090C12]/65 px-4 py-3 flex items-center justify-between text-xs">
               <span className="text-[#A9B2C3]">
-                Poomsae Avg:{' '}
+                {t('hub.poomsaeAvg')}:{' '}
                 <strong className="font-score text-[#F5F2EB]">
                   {stats.formsScored > 0
                     ? `${stats.avgPoomsaeScore.toFixed(2)} / 10.00`
-                    : 'Unscored'}
+                    : t('common.unscored')}
                 </strong>
               </span>
               <span className="text-[#A9B2C3]">
-                Blitz Best:{' '}
+                {t('hub.blitzBest')}:{' '}
                 <strong className="font-score text-[#FFD466]">
                   {state.terminologyBestScore}
                 </strong>
@@ -1078,11 +1287,11 @@ export function DojangHub({ onNavigate }: PageProps) {
             <div className="flex items-center gap-2">
               <Play className="h-4 w-4 text-[#4C8DFF]" />
               <h2 className="font-display-regal text-base sm:text-lg font-bold tracking-wide text-[#F5F2EB]">
-                ICONIC KUKKIWON FORMS — QUICK LAUNCH
+                {t('hub.featuredFormsTitle')}
               </h2>
             </div>
             <p className="text-xs text-[#A9B2C3] mt-0.5">
-              Jump directly into study, live WT 10.00 scoring, or Referee Eye for signature Geup &amp; Black Belt Dan forms.
+              {t('hub.featuredFormsSub')}
             </p>
           </div>
           <button
@@ -1093,7 +1302,7 @@ export function DojangHub({ onNavigate }: PageProps) {
             }}
             className="inline-flex items-center gap-1 text-xs font-semibold text-[#7CB0FF] hover:text-white transition-colors cursor-pointer shrink-0"
           >
-            Browse All {POOMSAE_LIST.length} Forms{' '}
+            {t('hub.browseAllForms', { count: POOMSAE_LIST.length })}{' '}
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
@@ -1104,18 +1313,30 @@ export function DojangHub({ onNavigate }: PageProps) {
             if (!form) return null;
             const rec = state.poomsaeRecords[formId];
             const isDan = form.tier === 'dan';
+            const displayTitle = pick({
+              zh: form.nameZh ?? FORM_ZH_FALLBACK[form.id],
+              en: form.nameEn.split(' (')[0],
+              ko: form.nameKo,
+            });
             return (
-              <button
+              <div
                 key={formId}
-                type="button"
+                role="button"
+                tabIndex={0}
                 onClick={() => {
                   soundEngine.unlockAudio();
                   soundEngine.playUiClick();
                   onNavigate('poomsae', { formId });
                 }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onNavigate('poomsae', { formId });
+                  }
+                }}
                 className="group rounded-xl border border-white/[0.08] bg-[#090C12]/65 p-3.5 text-left hover:border-[#4C8DFF]/55 hover:bg-[#111722] transition-all cursor-pointer flex flex-col justify-between gap-2.5"
               >
-                <div>
+                <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-1">
                     <span
                       className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
@@ -1124,21 +1345,25 @@ export function DojangHub({ onNavigate }: PageProps) {
                           : 'bg-[#1E6BFF]/15 text-[#7CB0FF]'
                       }`}
                     >
-                      {isDan ? 'Dan' : 'Taegeuk'}
+                      {isDan ? t('hub.tierDan') : t('hub.tierTaegeuk')}
                     </span>
                     <span className="font-score text-[10px] text-[#A9B2C3]">
-                      {form.movementCount} moves
+                      {t('common.moves', { count: form.movementCount })}
                     </span>
                   </div>
-                  <div className="mt-2 text-sm font-bold text-[#F5F2EB] group-hover:text-[#7CB0FF] transition-colors">
-                    {form.nameEn.split(' (')[0]}
+                  <div className="text-sm font-bold text-[#F5F2EB] group-hover:text-[#7CB0FF] transition-colors">
+                    {displayTitle}
                   </div>
-                  <div className="font-korean text-[11px] text-[#A9B2C3] truncate">
-                    {form.nameKo}{' '}
-                    {form.trigram
-                      ? `· ${form.trigram.symbol}`
-                      : `· ${form.yeonmuseonGlyph}`}
-                  </div>
+                  <KoreanTerm
+                    hangul={form.nameKo}
+                    label={`${form.nameKo} ${
+                      form.trigram
+                        ? `· ${form.trigram.symbol}`
+                        : `· ${form.yeonmuseonGlyph}`
+                    }`}
+                    size="xs"
+                    variant="inline"
+                  />
                 </div>
 
                 <div className="pt-2 border-t border-white/[0.07] flex items-center justify-between">
@@ -1155,10 +1380,10 @@ export function DojangHub({ onNavigate }: PageProps) {
                     ))}
                   </div>
                   <span className="font-score text-[11px] text-[#F5F2EB]">
-                    {rec ? rec.bestScore.toFixed(2) : 'Train'}
+                    {rec ? rec.bestScore.toFixed(2) : t('common.train')}
                   </span>
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>

@@ -1,14 +1,17 @@
-import type { AudioSettings } from '../types/taekwondo';
+import type { AudioSettings, BlockZone } from '../types/taekwondo';
 
 /**
- * Procedural Web Audio Engine for Kukkiwon Neo-Dojang
+ * Procedural Web Audio Engine for Kukkiwon Neo-Dojang (v2.0)
  * Zero external audio files — 100% synthesized Korean Buk drum, clapper,
  * kick whoosh, Hogu thud, Olympic PSS chimes (1-5pt), Gam-jeom buzz,
- * referee whistle, Kihap shockwave, promotion fanfare, and ko-KR Web Speech.
+ * referee whistle, Kihap shockwave, promotion fanfare, footwork/feint/parry/combo SFX,
+ * and reliable ko-KR Web Speech with subtle crystalline feedback chime.
  */
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
+  private cachedKoVoice: SpeechSynthesisVoice | null = null;
+  private voicesListenerBound = false;
   private settings: AudioSettings = {
     muted: false,
     volume: 0.72,
@@ -55,13 +58,51 @@ class SoundEngine {
     return Math.max(0.0001, Math.min(1, this.settings.volume * multiplier));
   }
 
+  private resolveKoreanVoice(
+    synth: SpeechSynthesis
+  ): SpeechSynthesisVoice | null {
+    if (this.cachedKoVoice) return this.cachedKoVoice;
+    const pick = () => {
+      const voices = synth.getVoices();
+      const preferred =
+        voices.find(
+          (v) =>
+            v.lang.toLowerCase() === 'ko-kr' &&
+            /yuna|sora|google|apple|heami/i.test(v.name)
+        ) ??
+        voices.find((v) => v.lang.toLowerCase() === 'ko-kr') ??
+        voices.find((v) => v.lang.toLowerCase().startsWith('ko')) ??
+        null;
+      this.cachedKoVoice = preferred;
+      return preferred;
+    };
+
+    const found = pick();
+    if (!found && !this.voicesListenerBound) {
+      this.voicesListenerBound = true;
+      try {
+        synth.addEventListener?.('voiceschanged', () => {
+          this.cachedKoVoice = null;
+          pick();
+        });
+      } catch {
+        // Ignore browsers without EventTarget on speechSynthesis
+      }
+    }
+    return found;
+  }
+
   public unlockAudio(): void {
     this.getContext();
   }
 
   public setSettings(next: Partial<AudioSettings>): void {
     this.settings = { ...this.settings, ...next };
-    if (this.settings.muted && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    if (
+      this.settings.muted &&
+      typeof window !== 'undefined' &&
+      'speechSynthesis' in window
+    ) {
       try {
         window.speechSynthesis.cancel();
       } catch {
@@ -74,6 +115,27 @@ class SoundEngine {
     return { ...this.settings };
   }
 
+  /** Subtle crystalline chime played on Korean pronunciation clicks */
+  public playVoiceCueChime(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [880, 1318.51].forEach((freq, idx) => {
+      const t = now + idx * 0.045;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(this.gainScale(0.12), t + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.16);
+    });
+  }
+
   /** Deep traditional Korean Buk drum beat */
   public playBukDrum(intensity = 1): void {
     const ctx = this.getContext();
@@ -81,7 +143,6 @@ class SoundEngine {
     const now = ctx.currentTime;
     const clamped = Math.max(0.3, Math.min(1.4, intensity));
 
-    // Membrane fundamental
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
@@ -97,7 +158,6 @@ class SoundEngine {
     osc.start(now);
     osc.stop(now + 0.48);
 
-    // Warm overtone resonance
     const overtone = ctx.createOscillator();
     const overtoneGain = ctx.createGain();
     overtone.type = 'triangle';
@@ -111,7 +171,6 @@ class SoundEngine {
     overtone.start(now);
     overtone.stop(now + 0.22);
 
-    // Mallet attack transient
     const noise = ctx.createBufferSource();
     noise.buffer = this.getNoiseBuffer(ctx);
     const filter = ctx.createBiquadFilter();
@@ -155,7 +214,6 @@ class SoundEngine {
       noise.start(t);
       noise.stop(t + 0.075);
 
-      // Wood body resonant ping
       const wood = ctx.createOscillator();
       const wGain = ctx.createGain();
       wood.type = 'triangle';
@@ -200,6 +258,152 @@ class SoundEngine {
     noise.stop(now + 0.25);
   }
 
+  /** v2.0 Mat friction footwork slide (1x/2x forward/back/diagonal slide) */
+  public playFootworkSlide(doubleSlide = false): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const hits = doubleSlide ? [0, 0.11] : [0];
+
+    hits.forEach((offset, idx) => {
+      const t = now + offset;
+      const noise = ctx.createBufferSource();
+      noise.buffer = this.getNoiseBuffer(ctx);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(idx === 0 ? 780 : 1020, t);
+      filter.frequency.exponentialRampToValueAtTime(420, t + 0.11);
+      filter.Q.setValueAtTime(2.6, t);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(this.gainScale(0.24), t + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      noise.start(t);
+      noise.stop(t + 0.13);
+    });
+  }
+
+  /** v2.0 Explosive switch-stance hop (발바꾸기) */
+  public playSwitchHop(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Two crisp mat taps (lift + rapid stance swap landing)
+    [0, 0.09].forEach((offset, idx) => {
+      const t = now + offset;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(idx === 0 ? 190 : 145, t);
+      osc.frequency.exponentialRampToValueAtTime(68, t + 0.06);
+
+      gain.gain.setValueAtTime(this.gainScale(idx === 0 ? 0.22 : 0.34), t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.08);
+    });
+  }
+
+  /** v2.0 Subtle crisp feint whoosh (knee chamber / shoulder bait) */
+  public playFeintWhoosh(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    const noise = ctx.createBufferSource();
+    noise.buffer = this.getNoiseBuffer(ctx);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(550, now);
+    filter.frequency.exponentialRampToValueAtTime(1650, now + 0.06);
+    filter.frequency.exponentialRampToValueAtTime(720, now + 0.13);
+    filter.Q.setValueAtTime(3.0, now);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(this.gainScale(0.24), now + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    noise.start(now);
+    noise.stop(now + 0.15);
+  }
+
+  /** v2.0 3-Zone Active Block / Just-Block Parry (High / Mid / Low) */
+  public playBlockParry(zone: BlockZone = 'mid', perfect = false): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    const baseFreq = zone === 'high' ? 680 : zone === 'low' ? 320 : 480;
+
+    // Forearm pad deflection thwack
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(baseFreq, now);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.45, now + 0.08);
+
+    gain.gain.setValueAtTime(this.gainScale(perfect ? 0.42 : 0.3), now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.11);
+
+    // Metallic ring shimmer for JUST BLOCK (完美格挡)!
+    if (perfect) {
+      [1046.5, 1567.98].forEach((freq, i) => {
+        const t = now + i * 0.03;
+        const ring = ctx.createOscillator();
+        const rGain = ctx.createGain();
+        ring.type = 'sine';
+        ring.frequency.setValueAtTime(freq, t);
+        rGain.gain.setValueAtTime(this.gainScale(0.25), t);
+        rGain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+        ring.connect(rGain);
+        rGain.connect(ctx.destination);
+        ring.start(t);
+        ring.stop(t + 0.3);
+      });
+    }
+  }
+
+  /** v2.0 Ascending combo chain confirmation cue */
+  public playComboChain(stepIdx = 1): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1318.51];
+    const freq = scale[Math.min(scale.length - 1, Math.max(0, stepIdx))];
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.exponentialRampToValueAtTime(freq * 1.12, now + 0.08);
+
+    gain.gain.setValueAtTime(this.gainScale(0.22), now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.17);
+  }
+
   /** Heavy Hogu chest-protector impact thud */
   public playHoguThud(power = 1): void {
     const ctx = this.getContext();
@@ -207,7 +411,6 @@ class SoundEngine {
     const now = ctx.currentTime;
     const p = Math.max(0.5, Math.min(1.5, power));
 
-    // Low chest-guard thump
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
@@ -221,7 +424,6 @@ class SoundEngine {
     osc.start(now);
     osc.stop(now + 0.17);
 
-    // Leather slap transient
     const noise = ctx.createBufferSource();
     noise.buffer = this.getNoiseBuffer(ctx);
     const filter = ctx.createBiquadFilter();
@@ -245,11 +447,11 @@ class SoundEngine {
     const now = ctx.currentTime;
 
     const patterns: Record<1 | 2 | 3 | 4 | 5, number[]> = {
-      1: [659.25], // E5 crisp punch ping
-      2: [659.25, 880], // E5 -> A5 body kick chime
-      3: [783.99, 987.77, 1318.51], // G5-B5-E6 head kick triad
-      4: [587.33, 880, 1174.66, 1479.98], // D5-A5-D6-F#6 turning body surge
-      5: [659.25, 880, 1174.66, 1318.51, 1760], // E5..A6 Olympic turning head fanfare
+      1: [659.25],
+      2: [659.25, 880],
+      3: [783.99, 987.77, 1318.51],
+      4: [587.33, 880, 1174.66, 1479.98],
+      5: [659.25, 880, 1174.66, 1318.51, 1760],
     };
 
     const notes = patterns[points] ?? patterns[2];
@@ -269,7 +471,10 @@ class SoundEngine {
       const peak = this.gainScale(points >= 4 ? 0.34 : 0.28);
       gain.gain.setValueAtTime(0.001, t);
       gain.gain.linearRampToValueAtTime(peak, t + 0.01);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + (i === notes.length - 1 ? 0.34 : 0.16));
+      gain.gain.exponentialRampToValueAtTime(
+        0.001,
+        t + (i === notes.length - 1 ? 0.34 : 0.16)
+      );
 
       const hGain = ctx.createGain();
       hGain.gain.setValueAtTime(0.18, t);
@@ -354,7 +559,10 @@ class SoundEngine {
 
       gain.gain.setValueAtTime(0.001, t);
       gain.gain.linearRampToValueAtTime(this.gainScale(0.22), t + 0.02);
-      gain.gain.setValueAtTime(this.gainScale(0.22), t + Math.max(0.03, dur - 0.04));
+      gain.gain.setValueAtTime(
+        this.gainScale(0.22),
+        t + Math.max(0.03, dur - 0.04)
+      );
       gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
 
       carrier.connect(gain);
@@ -373,10 +581,8 @@ class SoundEngine {
     if (!ctx) return;
     const now = ctx.currentTime;
 
-    // Sub-bass shockwave impact
     this.playBukDrum(1.25);
 
-    // Vocal formant breath burst ("KIHAP!")
     const noise = ctx.createBufferSource();
     noise.buffer = this.getNoiseBuffer(ctx);
     const formant = ctx.createBiquadFilter();
@@ -397,7 +603,6 @@ class SoundEngine {
     noise.start(now);
     noise.stop(now + 0.4);
 
-    // Brass / Gong harmonic resonance shimmer
     [220, 330, 440, 659.25].forEach((freq, idx) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -426,11 +631,9 @@ class SoundEngine {
     if (!ctx) return;
     const now = ctx.currentTime;
 
-    // Opening Buk cadence
     this.playBukDrum(1.1);
     setTimeout(() => this.playBukDrum(0.9), 220);
 
-    // Korean Pyeongjo pentatonic ascent (C5, D5, E5, G5, A5, C6)
     const melody = [
       { freq: 523.25, offset: 0.08, dur: 0.26 },
       { freq: 587.33, offset: 0.22, dur: 0.26 },
@@ -517,33 +720,39 @@ class SoundEngine {
     this.playGamJeom();
   }
 
-  /** Safe Web Speech API Korean pronunciation (ko-KR) */
+  /**
+   * Reliable Korean pronunciation (ko-KR) via Web Speech API + subtle crystalline
+   * feedback chime so clicks always give crisp audible feedback even on headless/
+   * voice-less browsers.
+   */
   public speakKorean(
     text: string,
-    opts?: { rate?: number; pitch?: number }
+    opts?: { rate?: number; pitch?: number; playChime?: boolean }
   ): boolean {
+    if (this.settings.muted || !text.trim()) return false;
+
+    if (opts?.playChime !== false) {
+      this.playVoiceCueChime();
+    }
+
     if (
       typeof window === 'undefined' ||
       !('speechSynthesis' in window) ||
-      this.settings.muted ||
-      !this.settings.voiceEnabled ||
-      !text.trim()
+      !this.settings.voiceEnabled
     ) {
       return false;
     }
+
     try {
       const synth = window.speechSynthesis;
       synth.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
+      const utterance = new SpeechSynthesisUtterance(text.trim());
       utterance.lang = 'ko-KR';
-      utterance.rate = opts?.rate ?? 0.92;
+      utterance.rate = opts?.rate ?? 0.9;
       utterance.pitch = opts?.pitch ?? 1.0;
       utterance.volume = Math.max(0, Math.min(1, this.settings.volume));
 
-      const voices = synth.getVoices();
-      const koVoice = voices.find((v) =>
-        v.lang.toLowerCase().startsWith('ko')
-      );
+      const koVoice = this.resolveKoreanVoice(synth);
       if (koVoice) {
         utterance.voice = koVoice;
       }

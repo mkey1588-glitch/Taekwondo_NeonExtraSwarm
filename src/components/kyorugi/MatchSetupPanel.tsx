@@ -1,5 +1,7 @@
 import { Clock, Play, Shield, Star, Swords, Trophy } from 'lucide-react';
 import type { OlympicWeightClass } from '../../types/taekwondo';
+import { useI18n } from '../../i18n';
+import { KoreanTerm } from '../common/KoreanTerm';
 import type { AiArchetypeId } from '../../engine/combat/combatTypes';
 import { AI_ARCHETYPE_LIST } from '../../engine/combat/aiBrains';
 
@@ -30,33 +32,44 @@ export function MatchSetupPanel({
   losses,
   onStartMatch,
 }: MatchSetupPanelProps) {
+  const { locale, lt, pick } = useI18n();
   const selectedWeight =
     weightClasses.find((w) => w.id === selectedWeightClassId) ?? weightClasses[0];
 
   return (
     <div className="space-y-4">
-      {/* Top Olympic Arena Banner */}
       <div className="hud-card relative overflow-hidden rounded-2xl p-5 sm:p-6">
         <div className="taegeuk-accent-bar absolute inset-x-0 top-0 h-[3px]" />
         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
           <div>
             <div className="inline-flex items-center gap-2 rounded-full border border-[#F0B93A]/35 bg-[#F0B93A]/12 px-3 py-1 text-[11px] font-bold tracking-wider text-[#FFD466]">
               <Trophy className="h-3.5 w-3.5" />
-              WORLD TAEKWONDO BEST-OF-3 OLYMPIC RULES
+              {locale === 'zh'
+                ? 'WT 三局两胜奥运规则 · 真3D八角赛场'
+                : locale === 'ko'
+                  ? 'WT 3판 2선승 올림픽 규칙 · 3D 팔각 경기장'
+                  : 'WORLD TAEKWONDO BEST-OF-3 · TRUE 3D OCTAGON'}
             </div>
             <h2 className="font-display-regal mt-2 text-2xl font-bold text-[#F5F2EB] sm:text-3xl">
-              ENTER THE 8M × 8M OLYMPIC OCTAGON
+              {locale === 'zh'
+                ? '配置奥运实战对阵与公斤级别'
+                : locale === 'ko'
+                  ? '올림픽 겨루기 대전 및 체급 설정'
+                  : 'CONFIGURE OLYMPIC BOUT & DIVISION'}
             </h2>
             <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#A9B2C3] sm:text-sm">
-              Compete under live PSS electronic impact thresholds, 1–5pt WT scoring, 12-point PTG,
-              5 Gam-jeom forfeiture, boundary line enforcement, and official Instant Video Replay (IVR).
+              {locale === 'zh'
+                ? '体验9大步法、3种晃动假动作、上中下三区格挡与完美弹反、可取消腿法连招、电子护具力度门槛及全3D战局录像复盘。'
+                : locale === 'ko'
+                  ? '9대 스텝, 3종 페이크, 상중하 3구역 막기·저스트 블록, 캔슬 콤보, 전자호구 강도 판정과 3D 리플레이 분석을 경험하세요.'
+                  : 'Fight with 9 tactical footworks, 3 feints, High/Mid/Low 3-zone blocking & Just-Block counters, cancelable combos, PSS thresholds, and 3D Replay Review.'}
             </p>
           </div>
 
           <div className="flex shrink-0 items-center gap-3">
             <div className="rounded-xl border border-white/10 bg-[#0A0F1A] px-4 py-2.5 text-center">
               <div className="text-[10px] font-bold uppercase tracking-wider text-[#A9B2C3]">
-                Olympic Elo
+                {locale === 'zh' ? 'WT 积分' : 'Olympic Elo'}
               </div>
               <div className="font-score text-xl font-extrabold text-[#FFD466]">
                 {olympicRating}
@@ -64,7 +77,7 @@ export function MatchSetupPanel({
             </div>
             <div className="rounded-xl border border-white/10 bg-[#0A0F1A] px-4 py-2.5 text-center">
               <div className="text-[10px] font-bold uppercase tracking-wider text-[#A9B2C3]">
-                Career Record
+                {locale === 'zh' ? '生涯战绩' : 'Record'}
               </div>
               <div className="font-score text-xl font-extrabold text-white">
                 <span className="text-emerald-400">{wins}W</span>
@@ -76,7 +89,6 @@ export function MatchSetupPanel({
         </div>
       </div>
 
-      {/* Main Setup Grid: Left = AI Archetype Tournament Ladder, Right = Weight Class & Round Rules */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.35fr_1fr]">
         {/* AI Archetype Selector */}
         <div className="hud-card rounded-2xl p-5">
@@ -84,22 +96,31 @@ export function MatchSetupPanel({
             <div className="flex items-center gap-2">
               <Swords className="h-4 w-4 text-[#E63946]" />
               <h3 className="font-display-regal text-base font-bold text-[#F5F2EB]">
-                SELECT OPPONENT ARCHETYPE (HONG · 홍)
+                {locale === 'zh'
+                  ? '选择红方对手流派'
+                  : locale === 'ko'
+                    ? '홍 코너 AI 상대 선택'
+                    : 'SELECT OPPONENT ARCHETYPE (HONG)'}
               </h3>
             </div>
-            <span className="text-[11px] font-medium text-[#A9B2C3]">
-              4 Tournament Tiers
-            </span>
+            <KoreanTerm hangul="홍 선수" size="xs" variant="pill" />
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {AI_ARCHETYPE_LIST.map((ai) => {
               const isSelected = ai.id === selectedAiId;
               return (
-                <button
+                <div
                   key={ai.id}
-                  type="button"
+                  role="button"
+                  tabIndex={0}
                   onClick={() => onSelectAi(ai.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelectAi(ai.id);
+                    }
+                  }}
                   className={`group flex cursor-pointer flex-col justify-between rounded-xl border p-4 text-left transition-all ${
                     isSelected
                       ? 'hong-glow border-[#E63946] bg-gradient-to-br from-[#E63946]/20 to-[#111722]'
@@ -108,9 +129,7 @@ export function MatchSetupPanel({
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-korean text-xs font-semibold text-[#FFD466]">
-                        {ai.koreanTitle}
-                      </span>
+                      <KoreanTerm hangul={ai.koreanTitle} size="xs" variant="inline" />
                       <div className="flex items-center gap-0.5">
                         {Array.from({ length: 4 }).map((_, i) => (
                           <Star
@@ -126,51 +145,54 @@ export function MatchSetupPanel({
                     </div>
 
                     <div className="mt-1 text-base font-bold text-[#F5F2EB]">
-                      {ai.name}
+                      {lt(ai.name)}
                     </div>
                     <div className="mt-0.5 flex items-center gap-2 text-[11px] text-[#A9B2C3]">
                       <span
                         className="inline-block h-2.5 w-2.5 rounded-full border border-white/40"
                         style={{ backgroundColor: ai.beltColor }}
                       />
-                      <span>{ai.rankLabel}</span>
-                      <span className="font-score text-[#FFD466]">· {ai.eloRating} Elo</span>
+                      <span>{lt(ai.rankLabel)}</span>
+                      <span className="font-score text-[#FFD466]">· {ai.eloRating}</span>
                     </div>
 
                     <p className="mt-2 text-xs leading-relaxed text-[#A9B2C3]">
-                      {ai.description}
+                      {lt(ai.description)}
                     </p>
                   </div>
 
                   <div className="mt-3 rounded-lg border border-white/8 bg-black/30 px-2.5 py-1.5 text-[11px] font-medium text-sky-300">
-                    Style: {ai.tacticalStyle}
+                    {lt(ai.tacticalStyle)}
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>
         </div>
 
-        {/* Weight Class, Round Clock & Launch Button */}
+        {/* Weight Class, Round Duration & Launch */}
         <div className="hud-card flex flex-col justify-between rounded-2xl p-5">
           <div className="space-y-5">
-            {/* Weight Class Grid */}
             <div>
               <div className="mb-2.5 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Shield className="h-4 w-4 text-[#1E6BFF]" />
                   <h3 className="font-display-regal text-sm font-bold text-[#F5F2EB]">
-                    OLYMPIC WEIGHT DIVISION
+                    {locale === 'zh'
+                      ? '奥运8大公斤级别'
+                      : locale === 'ko'
+                        ? '올림픽 8대 체급'
+                        : 'OLYMPIC WEIGHT DIVISION'}
                   </h3>
                 </div>
                 {selectedWeight && (
                   <span className="font-score text-[11px] text-[#A9B2C3]">
-                    PSS Hogu {selectedWeight.pssHoguThreshold} · Head {selectedWeight.pssHeadThreshold}
+                    PSS {selectedWeight.pssHoguThreshold}/{selectedWeight.pssHeadThreshold}
                   </span>
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2">
+              <div className="grid grid-cols-2 gap-2">
                 {weightClasses.map((wc) => {
                   const active = wc.id === selectedWeightClassId;
                   return (
@@ -184,7 +206,9 @@ export function MatchSetupPanel({
                           : 'border-white/10 bg-[#0A0F1A] text-[#A9B2C3] hover:border-white/25 hover:text-white'
                       }`}
                     >
-                      <div className="font-score text-xs font-extrabold">{wc.label}</div>
+                      <div className="font-score text-xs font-extrabold">
+                        {pick({ zh: wc.labelZh, en: wc.label, ko: wc.labelKo })}
+                      </div>
                       <div className="mt-0.5 text-[10px] opacity-75">
                         PSS {wc.pssHoguThreshold}/{wc.pssHeadThreshold}
                       </div>
@@ -194,25 +218,44 @@ export function MatchSetupPanel({
               </div>
               {selectedWeight && (
                 <p className="mt-2 text-[11px] text-[#A9B2C3]">
-                  {selectedWeight.archetypeNote}
+                  {pick({
+                    zh: selectedWeight.archetypeNoteZh,
+                    en: selectedWeight.archetypeNote,
+                    ko: selectedWeight.archetypeNoteKo,
+                  })}
                 </p>
               )}
             </div>
 
-            {/* Round Duration Toggle */}
             <div>
               <div className="mb-2 flex items-center gap-2">
                 <Clock className="h-4 w-4 text-[#F0B93A]" />
                 <h3 className="font-display-regal text-sm font-bold text-[#F5F2EB]">
-                  ROUND DURATION (BEST OF 3)
+                  {locale === 'zh'
+                    ? '单局时长（三局两胜）'
+                    : locale === 'ko'
+                      ? '라운드 시간 (3판 2선승)'
+                      : 'ROUND DURATION (BEST OF 3)'}
                 </h3>
               </div>
               <div className="grid grid-cols-3 gap-2">
                 {(
                   [
-                    { sec: 45 as const, label: '0:45', sub: 'Blitz' },
-                    { sec: 60 as const, label: '1:00', sub: 'Arcade Default' },
-                    { sec: 120 as const, label: '2:00', sub: 'Olympic Authentic' },
+                    {
+                      sec: 45 as const,
+                      label: '0:45',
+                      sub: locale === 'zh' ? '闪电局' : 'Blitz',
+                    },
+                    {
+                      sec: 60 as const,
+                      label: '1:00',
+                      sub: locale === 'zh' ? '畅爽默认' : 'Default',
+                    },
+                    {
+                      sec: 120 as const,
+                      label: '2:00',
+                      sub: locale === 'zh' ? '奥运正赛' : 'Olympic',
+                    },
                   ] as const
                 ).map((opt) => (
                   <button
@@ -233,7 +276,6 @@ export function MatchSetupPanel({
             </div>
           </div>
 
-          {/* Launch Bout CTA */}
           <div className="mt-6 border-t border-white/10 pt-4">
             <button
               type="button"
@@ -241,17 +283,14 @@ export function MatchSetupPanel({
               className="gold-glow flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl bg-gradient-to-r from-[#1E6BFF] via-[#3B82F6] to-[#F0B93A] px-6 py-3.5 text-sm font-extrabold tracking-wider text-white shadow-xl transition hover:brightness-110 active:scale-[0.99]"
             >
               <Play className="h-4 w-4 fill-current" />
-              <span>START OLYMPIC BOUT · 시작 (SI-JAK!)</span>
+              <span>
+                {locale === 'zh'
+                  ? '踏入 3D 八角赛场 · 시작 (SI-JAK!)'
+                  : locale === 'ko'
+                    ? '3D 팔각 경기장 입장 · 시작!'
+                    : 'ENTER 3D OCTAGON · 시작 (SI-JAK!)'}
+              </span>
             </button>
-            <div className="mt-2.5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-[#A9B2C3]">
-              <span>Move: A/D or ←/→</span>
-              <span>·</span>
-              <span>Guard: S</span>
-              <span>·</span>
-              <span>Dash: Space</span>
-              <span>·</span>
-              <span>Attacks: J K L U I O</span>
-            </div>
           </div>
         </div>
       </div>

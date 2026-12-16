@@ -8,7 +8,6 @@ import {
   Gavel,
   RotateCcw,
   ShieldAlert,
-  Volume2,
   XCircle,
 } from 'lucide-react';
 import type {
@@ -18,6 +17,8 @@ import type {
 } from '../../types/taekwondo';
 import { useDojangStore } from '../../store/useDojangStore';
 import { soundEngine } from '../../audio/soundEngine';
+import { useI18n } from '../../i18n';
+import { KoreanTerm } from '../common/KoreanTerm';
 
 export interface RefereeLabProps {
   scenarios: KyorugiScenario[];
@@ -33,6 +34,7 @@ export function RefereeLab({
   commands,
   gamJeomRules,
 }: RefereeLabProps) {
+  const { locale, t, pick } = useI18n();
   const { state: dojangState, recordRefereeScore } = useDojangStore();
 
   const [subTab, setSubTab] = useState<LabSubTab>('challenge');
@@ -102,28 +104,28 @@ export function RefereeLab({
 
   return (
     <div className="space-y-4">
-      {/* Referee Lab Top Control Bar */}
       <div className="hud-card flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4">
         <div className="flex items-center gap-3">
           <div className="gold-glow flex h-11 w-11 items-center justify-center rounded-xl border border-[#F0B93A]/45 bg-[#F0B93A]/15 text-[#FFD466]">
             <Gavel className="h-5 w-5" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h2 className="font-display-regal text-lg font-bold text-[#F5F2EB]">
-                CENTER REFEREE LAB
+                {t('kyorugi.tabReferee')}
               </h2>
-              <span className="font-korean rounded bg-white/10 px-2 py-0.5 text-xs font-semibold text-[#FFD466]">
-                주심 판정 연구실
-              </span>
+              <KoreanTerm hangul="주심" romanization="Joo-shim" size="xs" variant="pill" />
             </div>
             <p className="text-xs text-[#A9B2C3]">
-              Master official World Taekwondo Competition Rules, Gam-jeom calls, tiebreakers & IVR edge cases.
+              {locale === 'zh'
+                ? '精研 WT 官方竞技规则、感点判罚、12分分差与录像申诉边界案例。点击所有韩语口令即可朗读！'
+                : locale === 'ko'
+                  ? 'WT 공식 경기 규칙, 감점 판정, 12점 점수차, IVR 비디오 판독 핵심 사례를 마스터하세요.'
+                  : 'Master official World Taekwondo Competition Rules, Gam-jeom calls, tiebreakers & IVR edge cases.'}
             </p>
           </div>
         </div>
 
-        {/* Sub-mode Toggle */}
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -137,7 +139,11 @@ export function RefereeLab({
                 : 'border border-white/12 bg-white/5 text-[#A9B2C3] hover:text-white'
             }`}
           >
-            Joo-shim Scenarios ({scenarios.length})
+            {locale === 'zh'
+              ? `主裁判罚实战 (${scenarios.length})`
+              : locale === 'ko'
+                ? `주심 판정 시나리오 (${scenarios.length})`
+                : `Joo-shim Scenarios (${scenarios.length})`}
           </button>
           <button
             type="button"
@@ -151,17 +157,20 @@ export function RefereeLab({
                 : 'border border-white/12 bg-white/5 text-[#A9B2C3] hover:text-white'
             }`}
           >
-            Commands & Gam-jeom Guide
+            {locale === 'zh'
+              ? '韩语口令与感点图鉴'
+              : locale === 'ko'
+                ? '심판 구령 & 감점 규정'
+                : 'Commands & Gam-jeom Guide'}
           </button>
         </div>
       </div>
 
       {subTab === 'challenge' && activeScenario ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.05fr_1.25fr]">
-          {/* LEFT: Visual Octagon Incident Diagram & Scoreboard Telemetry */}
+          {/* LEFT: Visual Octagon Incident Diagram */}
           <div className="hud-card flex flex-col justify-between rounded-2xl p-4 sm:p-5">
             <div>
-              {/* Filter + Live Streak Pill Bar */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   {(['all', 'cadet', 'national', 'olympic'] as DifficultyFilter[]).map((d) => (
@@ -175,14 +184,14 @@ export function RefereeLab({
                           : 'border border-white/10 bg-white/5 text-[#A9B2C3] hover:text-white'
                       }`}
                     >
-                      {d}
+                      {d === 'all' ? t('common.all') : d}
                     </button>
                   ))}
                 </div>
 
                 <div className="flex items-center gap-2 font-score text-xs">
                   <span className="inline-flex items-center gap-1 rounded-lg border border-amber-400/35 bg-amber-500/15 px-2 py-0.5 font-bold text-amber-300">
-                    <Flame className="h-3.5 w-3.5" /> {sessionStreak} Streak
+                    <Flame className="h-3.5 w-3.5" /> {sessionStreak}
                   </span>
                   <span className="text-[#A9B2C3]">
                     Best: {Math.max(dojangState.refereeBestStreak, sessionStreak)}
@@ -190,11 +199,10 @@ export function RefereeLab({
                 </div>
               </div>
 
-              {/* Incident Mini-Scoreboard Snapshot */}
               <div className="mt-4 grid grid-cols-3 items-center gap-2 rounded-xl border border-white/10 bg-[#080C15] p-3">
                 <div className="rounded-lg border border-[#1E6BFF]/40 bg-[#1E6BFF]/15 px-3 py-2 text-center">
                   <div className="text-[10px] font-bold tracking-wider text-[#93C5FD]">
-                    CHUNG (BLUE)
+                    {locale === 'zh' ? '青方 CHUNG' : 'CHUNG (BLUE)'}
                   </div>
                   <div className="font-score text-2xl font-extrabold text-white">
                     {activeScenario.scoreBefore.chung}
@@ -206,7 +214,7 @@ export function RefereeLab({
 
                 <div className="text-center">
                   <div className="text-[10px] font-bold uppercase tracking-widest text-[#F0B93A]">
-                    ROUND {activeScenario.round}
+                    R{activeScenario.round}
                   </div>
                   <div className="font-score mt-0.5 text-xl font-extrabold text-white">
                     {activeScenario.clock}
@@ -218,7 +226,7 @@ export function RefereeLab({
 
                 <div className="rounded-lg border border-[#E63946]/40 bg-[#E63946]/15 px-3 py-2 text-center">
                   <div className="text-[10px] font-bold tracking-wider text-[#FCA5A5]">
-                    HONG (RED)
+                    {locale === 'zh' ? '红方 HONG' : 'HONG (RED)'}
                   </div>
                   <div className="font-score text-2xl font-extrabold text-white">
                     {activeScenario.scoreBefore.hong}
@@ -229,22 +237,18 @@ export function RefereeLab({
                 </div>
               </div>
 
-              {/* Interactive SVG 8m × 8m Octagon Tactical Mat Diagram */}
               <div className="mt-4 overflow-hidden rounded-xl border border-white/12 bg-[#060A13] p-3">
                 <svg
                   viewBox="0 0 320 220"
                   className="mx-auto block h-[200px] w-full max-w-[360px]"
                   role="img"
-                  aria-label={`Octagon incident diagram: ${activeScenario.visualCue.actionLabel}`}
                 >
-                  {/* Outer dark mat border */}
                   <polygon
                     points="96,12 224,12 292,68 292,152 224,208 96,208 28,152 28,68"
                     fill="#111827"
                     stroke="rgba(255,255,255,0.16)"
                     strokeWidth="1.5"
                   />
-                  {/* Red Outer Warning Zone (8m × 8m boundary) */}
                   <polygon
                     points="102,20 218,20 280,72 280,148 218,200 102,200 40,148 40,72"
                     fill="#B91C1C"
@@ -257,14 +261,12 @@ export function RefereeLab({
                       activeScenario.visualCue.zoneHighlight === 'boundary' ? '3.5' : '1.5'
                     }
                   />
-                  {/* Inner Blue Contest Octagon */}
                   <polygon
                     points="114,36 206,36 260,80 260,140 206,184 114,184 60,140 60,80"
                     fill="#1D4ED8"
                     stroke="rgba(255,255,255,0.4)"
                     strokeWidth="1.2"
                   />
-                  {/* Center Circle */}
                   <circle
                     cx="160"
                     cy="110"
@@ -274,8 +276,6 @@ export function RefereeLab({
                     strokeWidth="1.5"
                     strokeDasharray="4 4"
                   />
-
-                  {/* Vector Line between Chung & Hong */}
                   {(() => {
                     const cx = 36 + (activeScenario.visualCue.chungPos.x / 100) * 248;
                     const cy = 22 + (activeScenario.visualCue.chungPos.y / 100) * 176;
@@ -283,7 +283,6 @@ export function RefereeLab({
                     const hy = 22 + (activeScenario.visualCue.hongPos.y / 100) * 176;
                     const midX = (cx + hx) / 2;
                     const midY = (cy + hy) / 2;
-
                     return (
                       <>
                         <line
@@ -295,8 +294,6 @@ export function RefereeLab({
                           strokeWidth="2"
                           strokeDasharray="5 3"
                         />
-
-                        {/* Zone Highlight Pulse Ring */}
                         {activeScenario.visualCue.zoneHighlight && (
                           <circle
                             cx={
@@ -319,44 +316,12 @@ export function RefereeLab({
                             strokeWidth="2"
                           />
                         )}
-
-                        {/* Chung Marker */}
-                        <circle
-                          cx={cx}
-                          cy={cy}
-                          r="13"
-                          fill="#1E6BFF"
-                          stroke="#FFFFFF"
-                          strokeWidth="2.5"
-                        />
-                        <text
-                          x={cx}
-                          y={cy + 4}
-                          textAnchor="middle"
-                          fill="#FFFFFF"
-                          fontSize="10"
-                          fontWeight="800"
-                        >
+                        <circle cx={cx} cy={cy} r="13" fill="#1E6BFF" stroke="#FFFFFF" strokeWidth="2.5" />
+                        <text x={cx} y={cy + 4} textAnchor="middle" fill="#FFFFFF" fontSize="10" fontWeight="800">
                           청
                         </text>
-
-                        {/* Hong Marker */}
-                        <circle
-                          cx={hx}
-                          cy={hy}
-                          r="13"
-                          fill="#E63946"
-                          stroke="#FFFFFF"
-                          strokeWidth="2.5"
-                        />
-                        <text
-                          x={hx}
-                          y={hy + 4}
-                          textAnchor="middle"
-                          fill="#FFFFFF"
-                          fontSize="10"
-                          fontWeight="800"
-                        >
+                        <circle cx={hx} cy={hy} r="13" fill="#E63946" stroke="#FFFFFF" strokeWidth="2.5" />
+                        <text x={hx} y={hy + 4} textAnchor="middle" fill="#FFFFFF" fontSize="10" fontWeight="800">
                           홍
                         </text>
                       </>
@@ -365,27 +330,29 @@ export function RefereeLab({
                 </svg>
 
                 <div className="mt-2 rounded-lg border border-[#F0B93A]/30 bg-[#F0B93A]/10 px-3 py-1.5 text-center text-xs font-bold text-[#FFD466]">
-                  INCIDENT TELEMETRY: {activeScenario.visualCue.actionLabel}
+                  {pick({
+                    zh: activeScenario.visualCue.actionLabelZh,
+                    en: activeScenario.visualCue.actionLabel,
+                    ko: activeScenario.visualCue.actionLabelKo,
+                  })}
                 </div>
               </div>
             </div>
 
-            {/* Session Stats Footer */}
             <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3 text-xs text-[#A9B2C3]">
               <span>
-                Scenario{' '}
                 <strong className="font-score text-white">
                   {safeIdx + 1} / {filteredScenarios.length}
                 </strong>
               </span>
               <span>
-                Session Accuracy:{' '}
+                {locale === 'zh' ? '准确率' : 'Acc'}:{' '}
                 <strong className="font-score text-emerald-400">
                   {sessionAnswered > 0 ? `${accuracyPct}%` : '—'}
                 </strong>
               </span>
               <span>
-                Lifetime Correct:{' '}
+                {locale === 'zh' ? '累计答对' : 'Total'}:{' '}
                 <strong className="font-score text-[#FFD466]">
                   {dojangState.refereeCorrect}
                 </strong>
@@ -398,15 +365,15 @@ export function RefereeLab({
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span
-                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${
+                  className={`rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${
                     activeScenario.difficulty === 'olympic'
-                      ? 'bg-rose-500/20 text-rose-300 border border-rose-400/40'
+                      ? 'border-rose-400/40 bg-rose-500/20 text-rose-300'
                       : activeScenario.difficulty === 'national'
-                        ? 'bg-amber-500/20 text-amber-300 border border-amber-400/40'
-                        : 'bg-sky-500/20 text-sky-300 border border-sky-400/40'
+                        ? 'border-amber-400/40 bg-amber-500/20 text-amber-300'
+                        : 'border-sky-400/40 bg-sky-500/20 text-sky-300'
                   }`}
                 >
-                  {activeScenario.difficulty} certification
+                  {activeScenario.difficulty}
                 </span>
                 <span className="inline-flex items-center gap-1 font-score text-xs font-bold text-[#FFD466]">
                   <Award className="h-3.5 w-3.5" /> +{activeScenario.xpReward} XP
@@ -414,18 +381,29 @@ export function RefereeLab({
               </div>
 
               <h3 className="mt-3 text-xl font-bold text-[#F5F2EB]">
-                {activeScenario.title}
+                {pick({
+                  zh: activeScenario.titleZh,
+                  en: activeScenario.title,
+                  ko: activeScenario.titleKo,
+                })}
               </h3>
 
               <div className="mt-3 rounded-xl border border-white/10 bg-[#0A0F1A] p-3.5 text-sm leading-relaxed text-[#F5F2EB]/90">
-                {activeScenario.situation}
+                {pick({
+                  zh: activeScenario.situationZh,
+                  en: activeScenario.situation,
+                  ko: activeScenario.situationKo,
+                })}
               </div>
 
               <p className="mt-4 text-sm font-bold text-[#FFD466]">
-                {activeScenario.question}
+                {pick({
+                  zh: activeScenario.questionZh,
+                  en: activeScenario.question,
+                  ko: activeScenario.questionKo,
+                })}
               </p>
 
-              {/* Ruling Options */}
               <div className="mt-3 space-y-2.5">
                 {activeScenario.options.map((opt, idx) => {
                   const isPicked = selectedOptionId === opt.id;
@@ -444,6 +422,12 @@ export function RefereeLab({
                     }
                   }
 
+                  const sub = pick({
+                    zh: opt.sublabelZh,
+                    en: opt.sublabel ?? '',
+                    ko: opt.sublabelKo,
+                  });
+
                   return (
                     <button
                       key={opt.id}
@@ -457,12 +441,14 @@ export function RefereeLab({
                       </span>
                       <div className="flex-1">
                         <div className="text-sm font-bold text-[#F5F2EB]">
-                          {opt.label}
+                          {pick({
+                            zh: opt.labelZh,
+                            en: opt.label,
+                            ko: opt.labelKo,
+                          })}
                         </div>
-                        {opt.sublabel && (
-                          <div className="mt-0.5 text-xs text-[#A9B2C3]">
-                            {opt.sublabel}
-                          </div>
+                        {sub && (
+                          <div className="mt-0.5 text-xs text-[#A9B2C3]">{sub}</div>
                         )}
                       </div>
                       {isAnswered && isRightOpt && (
@@ -477,7 +463,6 @@ export function RefereeLab({
               </div>
             </div>
 
-            {/* Official WT Ruling Explanation & Next Button */}
             {isAnswered && (
               <div
                 className={`mt-4 rounded-xl border p-4 ${
@@ -493,8 +478,12 @@ export function RefereeLab({
                     }`}
                   >
                     {isCorrect
-                      ? 'CORRECT OFFICIAL CALL!'
-                      : 'INCORRECT CALL — REVIEW WT ARTICLE'}
+                      ? locale === 'zh'
+                        ? '判罚准确！'
+                        : 'CORRECT OFFICIAL CALL!'
+                      : locale === 'zh'
+                        ? '判罚有误 — 参阅 WT 条款'
+                        : 'INCORRECT CALL — REVIEW WT ARTICLE'}
                   </span>
                   {lastXpAwarded !== null && (
                     <span className="rounded-full bg-black/35 px-2.5 py-0.5 font-score text-xs font-bold text-[#FFD466]">
@@ -503,7 +492,11 @@ export function RefereeLab({
                   )}
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed text-[#F5F2EB]/90">
-                  {activeScenario.explanation}
+                  {pick({
+                    zh: activeScenario.explanationZh,
+                    en: activeScenario.explanation,
+                    ko: activeScenario.explanationKo,
+                  })}
                 </p>
 
                 <div className="mt-3 flex justify-end">
@@ -512,7 +505,7 @@ export function RefereeLab({
                     onClick={handleNextScenario}
                     className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#F0B93A] px-4 py-2 text-xs font-extrabold tracking-wide text-[#090C12] transition hover:bg-[#FFD466]"
                   >
-                    NEXT SCENARIO
+                    {t('common.next')}
                     <ChevronRight className="h-4 w-4" />
                   </button>
                 </div>
@@ -521,14 +514,17 @@ export function RefereeLab({
           </div>
         </div>
       ) : (
-        /* Sub-tab 2: Korean Referee Commands Audio Board & Official Gam-jeom Rules */
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <div className="hud-card rounded-2xl p-5">
             <div className="mb-3 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <BookOpen className="h-4 w-4 text-[#F0B93A]" />
                 <h3 className="font-display-regal text-base font-bold text-[#F5F2EB]">
-                  KOREAN REFEREE COMMANDS
+                  {locale === 'zh'
+                    ? '韩国裁判标准口令（点击朗读发音）'
+                    : locale === 'ko'
+                      ? '공인 심판 구령 (클릭하여 발음 듣기)'
+                      : 'KOREAN REFEREE COMMANDS (CLICK TO SPEAK)'}
                 </h3>
               </div>
               <button
@@ -536,38 +532,35 @@ export function RefereeLab({
                 onClick={() => soundEngine.playWhistle('double')}
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-semibold text-[#FFD466] hover:bg-white/10"
               >
-                <RotateCcw className="h-3.5 w-3.5" /> Test Whistle
+                <RotateCcw className="h-3.5 w-3.5" />
+                {locale === 'zh' ? '测试裁判哨' : 'Whistle'}
               </button>
             </div>
 
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {commands.map((cmd) => (
-                <button
+                <div
                   key={cmd.id}
-                  type="button"
-                  onClick={() => {
-                    soundEngine.unlockAudio();
-                    soundEngine.playClapper();
-                    soundEngine.speakKorean(cmd.hangul);
-                  }}
-                  className="group cursor-pointer rounded-xl border border-white/10 bg-[#0A0F1A] p-3 text-left transition hover:border-[#F0B93A]/50 hover:bg-[#131C2E]"
+                  className="rounded-xl border border-white/10 bg-[#0A0F1A] p-3"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-korean text-lg font-bold text-white">
-                      {cmd.hangul}
-                    </span>
-                    <Volume2 className="h-4 w-4 text-[#F0B93A] opacity-75 transition group-hover:scale-110 group-hover:opacity-100" />
+                  <div className="flex items-center justify-between gap-2">
+                    <KoreanTerm
+                      hangul={cmd.hangul}
+                      romanization={cmd.romanization}
+                      size="md"
+                      variant="pill"
+                    />
                   </div>
-                  <div className="font-score text-xs font-bold text-[#93C5FD]">
-                    {cmd.romanization} · {cmd.english}
+                  <div className="mt-1.5 text-xs font-bold text-[#93C5FD]">
+                    {pick({ zh: cmd.chinese, en: cmd.english, ko: cmd.hangul })}
                   </div>
                   <p className="mt-1 text-[11px] leading-snug text-[#A9B2C3]">
-                    {cmd.context}
+                    {pick({ zh: cmd.contextZh, en: cmd.context, ko: cmd.contextKo })}
                   </p>
                   <div className="mt-1.5 text-[10px] font-medium text-[#FFD466]/85">
-                    Signal: {cmd.handSignal}
+                    {pick({ zh: cmd.handSignalZh, en: cmd.handSignal, ko: cmd.handSignalKo })}
                   </div>
-                </button>
+                </div>
               ))}
             </div>
           </div>
@@ -576,12 +569,11 @@ export function RefereeLab({
             <div className="mb-3 flex items-center gap-2">
               <ShieldAlert className="h-4 w-4 text-amber-400" />
               <h3 className="font-display-regal text-base font-bold text-[#F5F2EB]">
-                WT GAM-JEOM PENALTY CODEX (+1 PT TO OPPONENT)
+                {locale === 'zh'
+                  ? 'WT 感点犯规图鉴（对手 +1 分，满5次判负）'
+                  : 'WT GAM-JEOM PENALTY CODEX (+1 PT TO OPPONENT)'}
               </h3>
             </div>
-            <p className="mb-3 text-xs text-[#A9B2C3]">
-              Every Gam-jeom immediately awards <strong className="text-white">+1 point</strong> to the opponent. Accumulating <strong className="text-red-400">5 Gam-jeoms</strong> in a single round results in automatic Round Loss (<strong className="text-white">PUN</strong>).
-            </p>
             <div className="space-y-2">
               {gamJeomRules.map((rule) => (
                 <div
@@ -589,19 +581,23 @@ export function RefereeLab({
                   className="rounded-xl border border-white/10 bg-[#0A0F1A] p-3"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-bold text-[#F5F2EB]">
-                        {rule.nameEn}
+                        {pick({ zh: rule.nameZh, en: rule.nameEn, ko: rule.nameKo })}
                       </span>
-                      <span className="font-korean text-xs text-[#FFD466]">
-                        {rule.nameKo}
-                      </span>
+                      <KoreanTerm hangul={rule.nameKo} size="xs" variant="pill" />
                     </div>
                     <span className="rounded bg-amber-500/15 px-2 py-0.5 font-score text-[10px] font-bold text-amber-300">
                       {rule.wtArticle}
                     </span>
                   </div>
-                  <p className="mt-1 text-xs text-[#A9B2C3]">{rule.description}</p>
+                  <p className="mt-1 text-xs text-[#A9B2C3]">
+                    {pick({
+                      zh: rule.descriptionZh,
+                      en: rule.description,
+                      ko: rule.descriptionKo,
+                    })}
+                  </p>
                 </div>
               ))}
             </div>
