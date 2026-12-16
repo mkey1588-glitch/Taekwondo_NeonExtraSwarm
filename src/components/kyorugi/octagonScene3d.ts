@@ -2,11 +2,13 @@ import * as THREE from 'three';
 import type {
   BeltAppearanceUpdate,
   CameraPreset,
+  HumanoidPose3D,
   HumanoidRigController,
   KyorugiPoseParams,
 } from '../../engine/humanoid3d/types';
 import { createTaekwondoHumanoid } from '../../engine/humanoid3d/buildHumanoidMesh';
 import { getKyorugiFighterPose3D } from '../../engine/humanoid3d/kyorugiPoses3d';
+import { blendPoses, clonePose } from '../../engine/humanoid3d/poseMath';
 import {
   BurstParticles3D,
   createManagedRenderer,
@@ -31,6 +33,9 @@ export interface OctagonFighterRenderInput {
   hitFlashTimer?: number;
   moveSpeed?: number;
   lateralSpeed?: number;
+  gaitPhase?: number;
+  moveDir?: number;
+  footworkSubBeat?: number;
   staminaRatio?: number;
 }
 
@@ -40,6 +45,14 @@ export interface Octagon3DSceneState {
   hong: OctagonFighterRenderInput;
   screenShake?: number;
   showDistanceRings?: boolean;
+  /** True when scrubbing static replay frames (disables cross-fade lag on manual scrub) */
+  isReplayScrub?: boolean;
+  footPlantTrigger?: {
+    id: number;
+    x: number;
+    z: number;
+    intensity: number;
+  } | null;
   impactTrigger?: {
     id: number;
     x: number;
@@ -142,12 +155,12 @@ function buildOlympicStadiumAndMat(scene: THREE.Scene): {
 } {
   const disposables: Array<{ dispose: () => void }> = [];
 
-  // 1. Lighting Rig (Olympic Finals Overhead + Rim Accent Lights)
-  const hemi = new THREE.HemisphereLight(0xcfe0ff, 0x162033, 0.95);
+  // 1. AAA Broadcast 3-Point Lighting Rig (Warm Overhead Key + Chung/Hong Sculpted Rim + Mat Bounce)
+  const hemi = new THREE.HemisphereLight(0xdce8ff, 0x1a2642, 1.05);
   scene.add(hemi);
 
-  const mainKey = new THREE.DirectionalLight(0xfff7eb, 1.85);
-  mainKey.position.set(2.5, 9.2, 5.4);
+  const mainKey = new THREE.DirectionalLight(0xfff6e8, 2.15);
+  mainKey.position.set(2.4, 9.4, 5.8);
   mainKey.castShadow = true;
   mainKey.shadow.mapSize.set(2048, 2048);
   mainKey.shadow.camera.near = 2;
@@ -157,23 +170,28 @@ function buildOlympicStadiumAndMat(scene: THREE.Scene): {
   mainKey.shadow.camera.right = d;
   mainKey.shadow.camera.top = d;
   mainKey.shadow.camera.bottom = -d;
-  mainKey.shadow.bias = -0.0005;
+  mainKey.shadow.bias = -0.00045;
   scene.add(mainKey);
 
-  // Chung Blue & Hong Red Olympic Stadium Rim Lights
-  const chungRim = new THREE.SpotLight(0x3b82f6, 22, 18, Math.PI * 0.36, 0.55, 1.2);
-  chungRim.position.set(-5.6, 5.4, -2.5);
-  chungRim.target.position.set(-0.8, 0.8, 0);
+  // Sculpted Chung Cobalt & Hong Crimson Rim Spotlights (highlight hair, shoulders & quilted Hogu!)
+  const chungRim = new THREE.SpotLight(0x4c8dff, 28, 20, Math.PI * 0.34, 0.52, 1.15);
+  chungRim.position.set(-5.8, 4.8, -3.2);
+  chungRim.target.position.set(-0.6, 1.0, 0);
   scene.add(chungRim, chungRim.target);
 
-  const hongRim = new THREE.SpotLight(0xef4444, 22, 18, Math.PI * 0.36, 0.55, 1.2);
-  hongRim.position.set(5.6, 5.4, -2.5);
-  hongRim.target.position.set(0.8, 0.8, 0);
+  const hongRim = new THREE.SpotLight(0xff5a67, 28, 20, Math.PI * 0.34, 0.52, 1.15);
+  hongRim.position.set(5.8, 4.8, -3.2);
+  hongRim.target.position.set(0.6, 1.0, 0);
   scene.add(hongRim, hongRim.target);
 
-  const backFill = new THREE.DirectionalLight(0xe0ecff, 0.65);
-  backFill.position.set(0, 4.5, -6.5);
+  // Subtle crisp overhead rim & warm floor-bounce fill
+  const backFill = new THREE.DirectionalLight(0xe4f0ff, 0.85);
+  backFill.position.set(0, 4.8, -6.8);
   scene.add(backFill);
+
+  const matBounce = new THREE.PointLight(0x93c5fd, 1.35, 11, 1.6);
+  matBounce.position.set(0, 0.55, 1.4);
+  scene.add(matBounce);
 
   // 2. Outer Stadium Floor & Raised Platform Skirt
   const arenaFloorGeo = new THREE.CircleGeometry(24, 48);
@@ -518,7 +536,66 @@ export function createOctagon3DScene(
   const tmpVec = new THREE.Vector3();
   const tmpTarget = new THREE.Vector3();
   let lastImpactId = -1;
+  let lastFootPlantId = -1;
   let currentPreset: CameraPreset = options.initialPreset ?? 'broadcast';
+
+  // Smooth ~85ms pose cross-fade buffers eliminating any single-frame transition snaps!
+  interface CrossfadeBuffer {
+    lastKey: string;
+    fromPose: HumanoidPose3D | null;
+    lastAppliedPose: HumanoidPose3D | null;
+    elapsed: number;
+    duration: number;
+  }
+  const chungBlend: CrossfadeBuffer = {
+    lastKey: '',
+    fromPose: null,
+    lastAppliedPose: null,
+    elapsed: 1,
+    duration: 0.085,
+  };
+  const hongBlend: CrossfadeBuffer = {
+    lastKey: '',
+    fromPose: null,
+    lastAppliedPose: null,
+    elapsed: 1,
+    duration: 0.085,
+  };
+
+  const resolveCrossfadedPose = (
+    buf: CrossfadeBuffer,
+    key: string,
+    targetPose: HumanoidPose3D,
+    dt: number,
+    disableFade: boolean
+  ): HumanoidPose3D => {
+    if (disableFade) {
+      buf.lastKey = key;
+      buf.fromPose = null;
+      buf.elapsed = buf.duration;
+      buf.lastAppliedPose = clonePose(targetPose);
+      return targetPose;
+    }
+    if (buf.lastKey !== key) {
+      if (buf.lastAppliedPose) {
+        buf.fromPose = clonePose(buf.lastAppliedPose);
+        buf.elapsed = 0;
+        // Slightly snappier fade on blocks/hits (65ms), silky 90ms on footwork/idle transitions
+        buf.duration = key.includes('hitstun') || key.includes('block') ? 0.065 : 0.09;
+      }
+      buf.lastKey = key;
+    }
+    let outputPose = targetPose;
+    if (buf.fromPose && buf.elapsed < buf.duration) {
+      buf.elapsed += dt;
+      const t = Math.min(1, buf.elapsed / Math.max(0.001, buf.duration));
+      // Smooth ease-out quad blend
+      const eased = 1 - (1 - t) * (1 - t);
+      outputPose = blendPoses(buf.fromPose, targetPose, eased);
+    }
+    buf.lastAppliedPose = clonePose(outputPose);
+    return outputPose;
+  };
 
   const mapPoseParams = (
     f: OctagonFighterRenderInput,
@@ -534,6 +611,9 @@ export function createOctagon3DScene(
     hitZone: f.hitZone ?? null,
     moveSpeed: f.moveSpeed ?? 0,
     lateralSpeed: f.lateralSpeed ?? 0,
+    gaitPhase: (f.gaitPhase ?? 0) * Math.PI * 2,
+    moveDir: f.moveDir ?? 0,
+    footworkSubBeat: f.footworkSubBeat ?? 0,
     staminaRatio: f.staminaRatio ?? 1,
   });
 
@@ -563,11 +643,25 @@ export function createOctagon3DScene(
     chungRig.root.rotation.y = chungYaw;
     hongRig.root.rotation.y = hongYaw;
 
-    // Apply anatomically grounded 24+ joint 3D poses
-    const chungPose = getKyorugiFighterPose3D(mapPoseParams(state.chung, state.simTime));
-    const hongPose = getKyorugiFighterPose3D(mapPoseParams(state.hong, state.simTime));
+    // Apply anatomically grounded 24+ joint 3D poses with smooth ~85ms cross-fading
+    const rawChungPose = getKyorugiFighterPose3D(mapPoseParams(state.chung, state.simTime));
+    const rawHongPose = getKyorugiFighterPose3D(mapPoseParams(state.hong, state.simTime));
+    const chungKey = `${state.chung.action}|${state.chung.blockZone ?? ''}|${state.chung.stanceSide}`;
+    const hongKey = `${state.hong.action}|${state.hong.blockZone ?? ''}|${state.hong.stanceSide}`;
+    const disableFade = Boolean(state.isReplayScrub);
+
+    const chungPose = resolveCrossfadedPose(chungBlend, chungKey, rawChungPose, safeDt, disableFade);
+    const hongPose = resolveCrossfadedPose(hongBlend, hongKey, rawHongPose, safeDt, disableFade);
     chungRig.applyPose(chungPose, safeDt);
     hongRig.applyPose(hongPose, safeDt);
+
+    // Emit crisp 3D foot-plant dust puffs at real landing moments!
+    if (state.footPlantTrigger && state.footPlantTrigger.id !== lastFootPlantId) {
+      lastFootPlantId = state.footPlantTrigger.id;
+      const fp = state.footPlantTrigger;
+      tmpVec.set(fp.x, 0.03, fp.z);
+      particles.emitFootDust(tmpVec, 0xe2e8f0, Math.round(5 + fp.intensity * 7));
+    }
 
     // Trigger 3D kinetic trails along active kicking/punching limb
     if (isStrikingAction(state.chung.action) && state.chung.phase > 0.12 && state.chung.phase < 0.84) {

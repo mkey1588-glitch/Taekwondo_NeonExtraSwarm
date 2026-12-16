@@ -135,6 +135,7 @@ export type CameraPreset =
   | 'dojang-34'
   | 'front-judge'
   | 'side-bio'
+  | 'back-angle'
   | 'top-down'
   | 'broadcast'
   | 'isometric'
@@ -280,10 +281,16 @@ export interface KyorugiPoseParams {
   footwork?: FootworkId | null;
   /** Recoil target zone during hitstun. */
   hitZone?: 'head' | 'body' | null;
-  /** Horizontal movement speed normalized [-1..1] (+1 advancing, -1 retreating) for subtle lean. */
+  /** Horizontal movement speed normalized [-1..1] (+1 advancing, -1 retreating) for subtle lean & gait. */
   moveSpeed?: number;
   /** Lateral velocity normalized [-1..1] for diagonal angle-cut lean. */
   lateralSpeed?: number;
+  /** Continuous stepping gait phase (radians or cycles) when advancing/retreating on mat. */
+  gaitPhase?: number;
+  /** Discrete movement direction (-1 retreating, 0 stationary, 1 advancing). */
+  moveDir?: number;
+  /** Sub-beat index (0 or 1) for double-beat 2x slides. */
+  footworkSubBeat?: number;
   /** Stamina ratio [0..1] (low stamina slightly deepens breathing heave). */
   staminaRatio?: number;
 }

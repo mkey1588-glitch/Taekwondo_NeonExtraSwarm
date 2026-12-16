@@ -287,75 +287,78 @@ export const STANCE_BASES_3D: Record<CanonicalStanceId, HumanoidPose3D> = {
 
   // Walking stance: natural stride (~2.7 foot lengths), 50/50 weight, slight rear turnout
   'ap-seogi': makeStanceBase({
-    pelvisRot: [0.03, -0.12, 0],
-    spineLower: [-0.02, 0.06, 0],
-    spineUpper: [-0.01, 0.06, 0],
-    hipL: [-0.34, 0.10, 0.06],
-    kneeL: [0.26, 0, 0],
-    ankleL: [0.06, 0, -0.05],
-    hipR: [0.28, -0.38, -0.06],
-    kneeR: [0.08, 0, 0],
-    ankleR: [-0.36, 0, 0.06],
+    pelvisRot: [0.02, -0.08, 0],
+    spineLower: [-0.01, 0.04, 0],
+    spineUpper: [-0.01, 0.04, 0],
+    hipL: [-0.38, 0.04, 0.06],
+    kneeL: [0.28, 0, 0],
+    ankleL: [0.08, 0, -0.05],
+    hipR: [0.34, -0.06, -0.06],
+    kneeR: [0.02, 0, 0],
+    ankleR: [-0.36, -0.34, 0.06],
   }),
 
-  // Authentic Kukkiwon Ap-kubi (4.5 foot lengths, front knee plumb over toes, straight rear leg angled 30°)
+  // Authentic Kukkiwon Ap-kubi (4.5 foot lengths ~1.05m, front shin vertical over toes,
+  // rear knee 0° completely straight, rear heel flat & foot turned 30° outward, ~18cm pelvis drop!)
   'ap-kubi': makeStanceBase({
-    pelvisRot: [0.05, -0.14, 0],
-    spineLower: [-0.03, 0.07, 0],
-    spineUpper: [-0.02, 0.07, 0],
-    hipL: [-0.84, 0.14, 0.10],
-    kneeL: [0.89, 0, 0],
-    ankleL: [-0.08, 0, -0.09],
-    hipR: [0.56, -0.48, -0.12],
-    kneeR: [0.06, 0, 0],
-    ankleR: [-0.62, 0, 0.12],
+    pelvisRot: [0.04, -0.10, 0],
+    spineLower: [-0.02, 0.05, 0],
+    spineUpper: [-0.02, 0.05, 0],
+    // Front left leg: deep thigh flexion, shin strictly vertical (plumb over toes!)
+    hipL: [-1.02, 0.04, 0.12],
+    kneeL: [1.06, 0, 0],
+    ankleL: [-0.08, 0, -0.10],
+    // Rear right leg: 0° completely straight locked knee, foot turned 30° outward via ankle yaw!
+    hipR: [0.71, -0.08, -0.11],
+    kneeR: [0.0, 0, 0],
+    ankleR: [-0.71, -0.44, 0.11],
   }),
 
-  // Authentic Kukkiwon Dwit-kubi (Back L-stance: 70% rear weight, 90° rear foot perpendicular, 30% front)
+  // Authentic Kukkiwon Dwit-kubi (Back L-stance: 70% rear weight, 90° L-foot alignment, 45° half-facing torso)
   'dwit-kubi': makeStanceBase({
-    pelvisRot: [0.04, -0.78, 0],
-    spineLower: [-0.02, 0.18, 0],
-    spineUpper: [-0.02, 0.24, 0],
-    neck: [0, 0.22, 0],
-    head: [0, 0.16, 0],
-    // Front left leg extended toward +Z (in -45° pelvis frame: forward+left!)
-    hipL: [-0.46, 0.72, 0.36],
-    kneeL: [0.36, 0, 0],
-    ankleL: [0.08, 0, -0.24],
-    // Rear right leg deeply seated & angled 90° perpendicular
-    hipR: [-0.22, -0.68, -0.44],
-    kneeR: [0.86, 0, 0],
-    ankleR: [-0.62, 0, 0.32],
+    pelvisRot: [0.04, -0.82, 0],
+    spineLower: [-0.02, 0.16, 0],
+    spineUpper: [-0.02, 0.22, 0],
+    neck: [0, 0.24, 0],
+    head: [0, 0.22, 0],
+    // Front left leg light (30% weight), toes aimed straight forward along +Z
+    hipL: [-0.52, 0.72, 0.36],
+    kneeL: [0.46, 0, 0],
+    ankleL: [0.04, 0.06, -0.24],
+    // Rear right leg deeply seated (70% weight), knee aligned over 90° perpendicular foot
+    hipR: [-0.26, -0.62, -0.48],
+    kneeR: [1.02, 0, 0],
+    ankleR: [-0.74, -0.12, 0.34],
   }),
 
-  // Authentic Kukkiwon Juchum-seogi (Deep wide horse stance, feet parallel straight ahead)
+  // Authentic Kukkiwon Juchum-seogi (Deep wide 2-shoulder horse stance, feet parallel straight ahead)
   'juchum-seogi': makeStanceBase({
-    pelvisRot: [0.05, 0, 0],
-    spineLower: [-0.03, 0, 0],
+    pelvisRot: [0.04, 0, 0],
+    spineLower: [-0.02, 0, 0],
     spineUpper: [-0.02, 0, 0],
-    hipL: [-0.58, 0.14, 0.48],
-    kneeL: [1.04, 0, 0],
-    ankleL: [-0.46, -0.14, -0.44],
-    hipR: [-0.58, -0.14, -0.48],
-    kneeR: [1.04, 0, 0],
-    ankleR: [-0.46, 0.14, 0.44],
+    hipL: [-0.64, 0.10, 0.54],
+    kneeL: [1.18, 0, 0],
+    ankleL: [-0.54, -0.10, -0.48],
+    hipR: [-0.64, -0.10, -0.54],
+    kneeR: [1.18, 0, 0],
+    ankleR: [-0.54, 0.10, 0.48],
   }),
 
   // Authentic Kukkiwon Beom-seogi (Tiger stance: 90% rear weight, FRONT HEEL LIFTED on ball of foot!)
   'beom-seogi': makeStanceBase({
-    pelvisRot: [0.05, -0.34, 0],
+    pelvisRot: [0.05, -0.36, 0],
     spineLower: [-0.02, 0.14, 0],
-    spineUpper: [-0.03, 0.16, 0],
+    spineUpper: [-0.03, 0.18, 0],
     neck: [0, 0.04, 0],
-    // Front left leg light on ball of foot with heel visibly raised ~8cm!
-    hipL: [-0.88, 0.30, 0.12],
-    kneeL: [1.08, 0, 0],
-    ankleL: [0.58, 0, -0.06],
-    toeL: [-0.62, 0, 0],
+    // Front left leg light on ball of foot (Ap-chuk) with heel visibly raised ~9cm!
+    hipL: [-0.94, 0.30, 0.12],
+    kneeL: [1.14, 0, 0],
+    ankleL: [0.62, 0, -0.06],
+    toeL: [-0.64, 0, 0],
     // Rear right leg deeply flexed holding 90% bodyweight, flat on floor
-    hipR: [-0.46, -0.44, -0.14],
-    kneeR: [1.06, 0, 0],
-    ankleR: [-0.58, 0, 0.12],
+    hipR: [-0.50, -0.40, -0.14],
+    kneeR: [1.14, 0, 0],
+    ankleR: [-0.64, -0.12, 0.12],
     groundMode: 'both',
   }),
 
@@ -456,28 +459,28 @@ interface UpperBodyTemplate {
   activeLimb: ActiveLimbId;
 }
 
-// Reusable Left/Right Hikite (pulling fist locked at ribcage, palm UP)
+// Reusable Left/Right Kukkiwon Hikite (pulling fist locked crisply above waist belt, palm UP!)
 const HIKITE_LEFT: PartialHumanoidPose3D = {
-  clavicleL: [0, 0.08, -0.05],
-  shoulderL: [0.66, -0.16, 0.22],
-  elbowL: [-1.86, -1.38, 0],
-  wristL: [0.05, 0, 0],
+  clavicleL: [0, 0.08, -0.04],
+  shoulderL: [0.58, -0.12, 0.16],
+  elbowL: [-1.96, -1.48, 0],
+  wristL: [0.06, 0, 0],
   handPoseL: 'fist',
 };
 
 const HIKITE_RIGHT: PartialHumanoidPose3D = {
-  clavicleR: [0, -0.08, 0.05],
-  shoulderR: [0.66, 0.16, -0.22],
-  elbowR: [-1.86, 1.38, 0],
-  wristR: [0.05, 0, 0],
+  clavicleR: [0, -0.08, 0.04],
+  shoulderR: [0.58, 0.12, -0.16],
+  elbowR: [-1.96, 1.48, 0],
+  wristR: [0.06, 0, 0],
   handPoseR: 'fist',
 };
 
-// Pulling arm pre-extended forward during chamber (ready to whip back into Hikite!)
+// Pulling arm pre-extended forward during chamber (ready to whip explosively back into Hikite!)
 const REACH_RIGHT_CHAMBER: PartialHumanoidPose3D = {
   clavicleR: [0, 0.08, 0.03],
-  shoulderR: [-1.18, 0.12, 0.08],
-  elbowR: [-0.42, -0.95, 0],
+  shoulderR: [-1.24, 0.12, 0.06],
+  elbowR: [-0.36, -0.95, 0],
   wristR: [0, 0, 0],
   handPoseR: 'fist',
 };
@@ -510,40 +513,42 @@ const UPPER_TECHNIQUES: Record<string, UpperBodyTemplate> = {
   'arae-makgi': {
     chamber: {
       ...REACH_RIGHT_CHAMBER,
-      clavicleL: [0, -0.10, 0.05],
-      shoulderL: [-1.36, -0.52, -0.56],
-      elbowL: [-1.78, -1.25, 0],
+      clavicleL: [0, -0.12, 0.06],
+      shoulderL: [-1.42, -0.56, -0.58],
+      elbowL: [-1.84, -1.32, 0],
       handPoseL: 'fist',
     },
     kime: {
       ...HIKITE_RIGHT,
-      clavicleL: [0, 0.10, -0.04],
-      shoulderL: [-0.52, -0.16, -0.12],
-      elbowL: [-0.26, 1.44, 0], // Full forearm corkscrew snap!
+      clavicleL: [0, 0.10, -0.03],
+      // Authentic Kukkiwon Arae-makgi: fist locked 2 fists cleanly above lead knee!
+      shoulderL: [-0.66, -0.12, -0.06],
+      elbowL: [-0.22, 1.52, 0], // Crisp final-20% forearm corkscrew snap!
       wristL: [0.04, 0, 0],
       handPoseL: 'fist',
     },
-    torsoYawKime: -0.26,
+    torsoYawKime: -0.30,
     activeLimb: 'left-arm',
   },
 
   'momtong-makgi': {
     chamber: {
       ...REACH_RIGHT_CHAMBER,
-      clavicleL: [0, 0.12, 0.06],
-      shoulderL: [-0.58, 0.42, 0.88],
-      elbowL: [-1.12, -0.85, 0],
+      clavicleL: [0, 0.14, 0.06],
+      shoulderL: [-0.56, 0.44, 0.94],
+      elbowL: [-1.10, -0.92, 0],
       handPoseL: 'fist',
     },
     kime: {
       ...HIKITE_RIGHT,
       clavicleL: [0, -0.08, 0.04],
-      shoulderL: [-0.94, -0.34, 0.10],
-      elbowL: [-1.52, -1.18, 0],
+      // Authentic Kukkiwon Momtong-an-makgi: locks at solar plexus centerline, 95-105° elbow!
+      shoulderL: [-0.98, -0.34, 0.08],
+      elbowL: [-1.62, -1.24, 0],
       wristL: [0.05, 0, 0],
       handPoseL: 'fist',
     },
-    torsoYawKime: -0.24,
+    torsoYawKime: -0.28,
     activeLimb: 'left-arm',
   },
 
@@ -551,42 +556,43 @@ const UPPER_TECHNIQUES: Record<string, UpperBodyTemplate> = {
     chamber: {
       ...REACH_RIGHT_CHAMBER,
       clavicleL: [0, -0.12, -0.04],
-      shoulderL: [-0.56, -0.54, -0.58],
-      elbowL: [-1.46, 0.82, 0],
+      shoulderL: [-0.56, -0.56, -0.60],
+      elbowL: [-1.48, 0.88, 0],
       handPoseL: 'fist',
     },
     kime: {
       ...HIKITE_RIGHT,
       clavicleL: [0, 0.08, 0.04],
-      shoulderL: [-0.90, 0.18, 0.42],
-      elbowL: [-1.56, 1.15, 0],
+      shoulderL: [-0.94, 0.18, 0.44],
+      elbowL: [-1.58, 1.20, 0],
       wristL: [0.04, 0, 0],
       handPoseL: 'fist',
     },
-    torsoYawKime: -0.22,
+    torsoYawKime: -0.26,
     activeLimb: 'left-arm',
   },
 
   'olgul-makgi': {
     chamber: {
       clavicleR: [0, 0.08, 0.06],
-      shoulderR: [-1.62, 0.14, 0.06],
-      elbowR: [-0.52, -0.8, 0],
+      shoulderR: [-1.66, 0.14, 0.06],
+      elbowR: [-0.48, -0.82, 0],
       handPoseR: 'fist',
       clavicleL: [0, -0.10, -0.04],
-      shoulderL: [-0.52, -0.45, -0.42],
-      elbowL: [-1.52, -1.05, 0],
+      shoulderL: [-0.50, -0.48, -0.44],
+      elbowL: [-1.54, -1.10, 0],
       handPoseL: 'fist',
     },
     kime: {
       ...HIKITE_RIGHT,
-      clavicleL: [0, -0.06, 0.14],
-      shoulderL: [-2.26, -0.22, -0.08],
-      elbowL: [-1.28, 1.40, 0], // Rising 45° deflecting forearm corkscrew!
+      clavicleL: [0, -0.06, 0.16],
+      // Authentic Kukkiwon Olgul-makgi: 1 fist above & in front of forehead at crisp 45° deflecting slope!
+      shoulderL: [-2.32, -0.24, -0.06],
+      elbowL: [-1.34, 1.46, 0],
       wristL: [0.04, 0, 0],
       handPoseL: 'fist',
     },
-    torsoYawKime: -0.22,
+    torsoYawKime: -0.26,
     activeLimb: 'left-arm',
   },
 
@@ -1149,6 +1155,25 @@ const UPPER_TECHNIQUES: Record<string, UpperBodyTemplate> = {
     torsoYawKime: 0.20,
     activeLimb: 'both-arms',
   },
+
+  'agwison-kaljaebi': {
+    chamber: {
+      ...HIKITE_LEFT,
+      handPoseL: 'open',
+      ...REACH_RIGHT_CHAMBER,
+    },
+    kime: {
+      ...HIKITE_RIGHT,
+      clavicleL: [0, -0.10, 0.04],
+      // Arc-hand throat strike aimed cleanly at neck centerline!
+      shoulderL: [-1.62, -0.14, -0.10],
+      elbowL: [-0.14, 1.48, 0],
+      wristL: [-0.16, 0, 0],
+      handPoseL: 'open',
+    },
+    torsoYawKime: 0.14,
+    activeLimb: 'left-arm',
+  },
 };
 
 function resolveUpperTechniqueKey(techniqueId: string, targetZone?: TargetZone): string {
@@ -1189,7 +1214,7 @@ function resolveUpperTechniqueKey(techniqueId: string, targetZone?: TargetZone):
   if (t.includes('palkup') && t.includes('pyojeok')) return 'palkup-pyojeok-chigi';
   if (t.includes('palkup')) return 'palkup-dollyeo-chigi';
   if (t.includes('tongmilgi')) return 'batangson-momtong-makgi';
-  if (t.includes('agwison')) return 'pyeonsonkkeut-sewo-jireugi';
+  if (t.includes('agwison') || t.includes('kaljaebi')) return 'agwison-kaljaebi';
   if (t.includes('doltzeogi')) return 'momtong-hechyeo-makgi';
   if (targetZone === 'high') return 'olgul-makgi';
   if (targetZone === 'low') return 'arae-makgi';
@@ -1327,21 +1352,20 @@ function buildPoomsaeKickPose(
   }
 
   if (t.includes('dollyeo')) {
-    // Roundhouse Kick (Dollyeo-chagi): 150° support-foot pivot, full hip turnover, instep whip!
+    // Authentic Kukkiwon Dollyeo-chagi: 150-180° support-foot pivot, ~82° horizontal hip turnover, plantarflexed instep whip & crisp rechamber!
     const chamber = groundPoseToFloor(
       mergePose(createNeutralPose(), {
         ...guardArms,
-        pelvisRot: [-0.10, 0.72, -0.24],
-        spineUpper: [0.04, -0.24, 0.12],
-        head: [0, -0.48, 0.10],
-        // Support leg begins pivoting outward
-        hipL: [-0.14, 0.55, 0.12],
-        kneeL: [0.26, 0, 0],
-        ankleL: [-0.12, 0, -0.08],
-        // Tight horizontal roundhouse chamber
-        hipR: [-1.26, -0.45, -0.76],
-        kneeR: [2.15, 0, 0],
-        ankleR: [0.72, 0, 0],
+        pelvisRot: [-0.10, 0.76, -0.26],
+        spineUpper: [0.04, -0.24, 0.14],
+        head: [0, -0.52, 0.10],
+        hipL: [-0.14, 0.62, 0.12],
+        kneeL: [0.24, 0, 0],
+        ankleL: [-0.10, 0.26, -0.08],
+        // Tight horizontal tucked knee chamber
+        hipR: [-1.32, -0.48, -0.82],
+        kneeR: [2.22, 0, 0],
+        ankleR: [0.78, 0, 0],
         groundMode: 'left',
         activeLimb: 'right-leg',
       })
@@ -1349,20 +1373,70 @@ function buildPoomsaeKickPose(
     const snap = groundPoseToFloor(
       mergePose(createNeutralPose(), {
         ...guardArms,
-        pelvisRot: [-0.16, 1.32, isHigh ? -0.56 : -0.42],
-        spineLower: [0, -0.18, 0.14],
-        spineUpper: [0.06, -0.26, 0.18],
-        neck: [0, -0.42, 0.10],
-        head: [0, -0.46, 0.12],
-        // Support foot fully pivoted ~145°!
-        hipL: [-0.08, 0.78, 0.16],
-        kneeL: [0.14, 0, 0],
-        ankleL: [-0.06, 0, -0.14],
-        // Extended whipping kicking leg with plantarflexed instep!
-        hipR: [isHigh ? -1.86 : -1.56, -0.35, -0.74],
-        kneeR: [0.06, 0, 0],
-        ankleR: [0.84, 0, 0],
-        toeR: [0.20, 0, 0],
+        pelvisRot: [-0.16, 1.44, isHigh ? -0.60 : -0.48],
+        spineLower: [0, -0.18, 0.16],
+        spineUpper: [0.06, -0.28, 0.20],
+        neck: [0, -0.48, 0.10],
+        head: [0, -0.50, 0.12],
+        // Support foot fully pivoted ~165° on ball of foot!
+        hipL: [-0.06, 0.88, 0.16],
+        kneeL: [0.12, 0, 0],
+        ankleL: [-0.06, 0.34, -0.14],
+        // Full hip turnover & snapping plantarflexed instep whip!
+        hipR: [isHigh ? -1.90 : -1.62, -0.36, -0.78],
+        kneeR: [0.04, 0, 0],
+        ankleR: [0.88, 0, 0],
+        toeR: [0.24, 0, 0],
+        groundMode: 'left',
+        activeLimb: 'right-leg',
+      })
+    );
+    return evaluateKeyframes(
+      [
+        { t: 0.0, pose: stanceBase },
+        { t: 0.26, pose: chamber, ease: easeInOutCubic },
+        { t: 0.56, pose: snap, ease: easeOutExpo },
+        { t: 0.76, pose: chamber, ease: easeOutQuart },
+        { t: 1.0, pose: stanceBase, ease: easeInOutCubic },
+      ],
+      phase
+    );
+  }
+
+  if (t.includes('yeop')) {
+    // Authentic Kukkiwon Yeop-chagi: 180° heel-to-target support pivot + lateral counter-lean + straight horizontal foot-blade thrust (발날)!
+    const chamber = groundPoseToFloor(
+      mergePose(createNeutralPose(), {
+        ...guardArms,
+        pelvisRot: [-0.08, 1.04, -0.30],
+        spineUpper: [0.04, -0.28, 0.16],
+        neck: [0, -0.42, 0.08],
+        head: [0, -0.36, 0.08],
+        hipL: [-0.14, 0.72, 0.14],
+        kneeL: [0.24, 0, 0],
+        ankleL: [-0.10, 0.28, -0.10],
+        hipR: [-1.48, 0.24, -0.68],
+        kneeR: [2.24, 0, 0],
+        ankleR: [-0.42, 0, 0.38], // Foot blade sharply cocked!
+        groundMode: 'left',
+        activeLimb: 'right-leg',
+      })
+    );
+    const thrust = groundPoseToFloor(
+      mergePose(createNeutralPose(), {
+        ...guardArms,
+        pelvisRot: [-0.12, 1.56, isHigh ? -0.66 : -0.52],
+        spineLower: [0, -0.18, 0.18],
+        spineUpper: [0.04, -0.26, 0.24],
+        neck: [0, -0.56, 0.14],
+        head: [0, -0.54, 0.14],
+        hipL: [-0.06, 0.94, 0.18],
+        kneeL: [0.10, 0, 0],
+        ankleL: [-0.04, 0.42, -0.16],
+        // Straight horizontal piston blade-of-foot extension!
+        hipR: [-0.16, 0.26, isHigh ? -1.90 : -1.66],
+        kneeR: [0.04, 0, 0],
+        ankleR: [-0.46, 0, 0.46],
         groundMode: 'left',
         activeLimb: 'right-leg',
       })
@@ -1371,29 +1445,29 @@ function buildPoomsaeKickPose(
       [
         { t: 0.0, pose: stanceBase },
         { t: 0.28, pose: chamber, ease: easeInOutCubic },
-        { t: 0.56, pose: snap, ease: easeOutExpo },
-        { t: 0.72, pose: chamber, ease: easeOutQuart },
+        { t: 0.56, pose: thrust, ease: easeOutExpo },
+        { t: 0.76, pose: chamber, ease: easeOutQuart },
         { t: 1.0, pose: stanceBase, ease: easeInOutCubic },
       ],
       phase
     );
   }
 
-  if (t.includes('yeop')) {
-    // Side Thrust Kick (Yeop-chagi): full side blade hip turnover, heel thrust, foot dorsiflexed!
-    const chamber = groundPoseToFloor(
+  if (t.includes('dwit-chagi')) {
+    // Authentic Kukkiwon Dwit-chagi: 180° spin + head snaps over shoulder first + tight grazing knee -> linear backward heel thrust -> rechamber!
+    const spinChamber = groundPoseToFloor(
       mergePose(createNeutralPose(), {
         ...guardArms,
-        pelvisRot: [-0.08, 0.95, -0.28],
-        spineUpper: [0.04, -0.28, 0.14],
-        neck: [0, -0.36, 0.08],
-        head: [0, -0.32, 0.08],
-        hipL: [-0.16, 0.65, 0.14],
-        kneeL: [0.28, 0, 0],
-        ankleL: [-0.12, 0, -0.10],
-        hipR: [-1.42, 0.22, -0.62],
-        kneeR: [2.18, 0, 0],
-        ankleR: [-0.36, 0, 0.34], // Foot blade cocked!
+        pelvisRot: [0.22, -Math.PI * 0.94, -0.06],
+        spineUpper: [0.12, -0.26, 0.04],
+        neck: [-0.08, -0.58, 0],
+        head: [-0.08, -0.68, 0],
+        hipL: [-0.20, 0.14, 0.06],
+        kneeL: [0.34, 0, 0],
+        ankleL: [-0.14, 0, 0],
+        hipR: [-0.38, 0.06, -0.08],
+        kneeR: [2.22, 0, 0],
+        ankleR: [-0.36, 0, 0],
         groundMode: 'left',
         activeLimb: 'right-leg',
       })
@@ -1401,18 +1475,17 @@ function buildPoomsaeKickPose(
     const thrust = groundPoseToFloor(
       mergePose(createNeutralPose(), {
         ...guardArms,
-        pelvisRot: [-0.12, 1.48, isHigh ? -0.62 : -0.46],
-        spineLower: [0, -0.18, 0.16],
-        spineUpper: [0.04, -0.24, 0.22],
-        neck: [0, -0.52, 0.14],
-        head: [0, -0.52, 0.14],
-        hipL: [-0.06, 0.85, 0.18],
-        kneeL: [0.12, 0, 0],
-        ankleL: [-0.06, 0, -0.16],
-        // Side-blade extension pushing straight with heel/outer edge!
-        hipR: [-0.18, 0.24, isHigh ? -1.86 : -1.58],
-        kneeR: [0.05, 0, 0],
-        ankleR: [-0.42, 0, 0.42],
+        pelvisRot: [0.54, -Math.PI * 0.96, -0.10],
+        spineLower: [0.16, -0.16, 0.06],
+        spineUpper: [0.18, -0.24, 0.08],
+        neck: [-0.18, -0.62, 0.06],
+        head: [-0.14, -0.72, 0.06],
+        hipL: [-0.46, 0.18, 0.06],
+        kneeL: [0.22, 0, 0],
+        ankleL: [0.12, 0, 0],
+        hipR: [1.18, 0.04, -0.06],
+        kneeR: [0.04, 0, 0],
+        ankleR: [-0.44, 0, 0],
         groundMode: 'left',
         activeLimb: 'right-leg',
       })
@@ -1420,10 +1493,123 @@ function buildPoomsaeKickPose(
     return evaluateKeyframes(
       [
         { t: 0.0, pose: stanceBase },
-        { t: 0.30, pose: chamber, ease: easeInOutCubic },
+        { t: 0.28, pose: spinChamber, ease: easeOutQuart },
         { t: 0.58, pose: thrust, ease: easeOutExpo },
-        { t: 0.76, pose: chamber, ease: easeOutQuart },
+        { t: 0.78, pose: spinChamber, ease: easeOutQuart },
         { t: 1.0, pose: stanceBase, ease: easeInOutCubic },
+      ],
+      phase
+    );
+  }
+
+  if (t.includes('naeryeo')) {
+    // Authentic Kukkiwon Naeryeo-chagi (Axe Kick): sky-high crescent rise -> crisp downward heel chop!
+    const rise = groundPoseToFloor(
+      mergePose(createNeutralPose(), {
+        ...guardArms,
+        pelvisRot: [-0.26, 0.36, -0.20],
+        spineLower: [-0.08, -0.12, 0.08],
+        spineUpper: [0.06, -0.12, 0.08],
+        hipL: [-0.10, 0.38, 0.06],
+        kneeL: [0.14, 0, 0],
+        ankleL: [-0.04, 0, -0.06],
+        hipR: [-2.44, -0.16, -0.28],
+        kneeR: [0.10, 0, 0],
+        ankleR: [0.64, 0, 0],
+        groundMode: 'left',
+        activeLimb: 'right-leg',
+      })
+    );
+    const chop = groundPoseToFloor(
+      mergePose(createNeutralPose(), {
+        ...guardArms,
+        pelvisRot: [-0.14, 0.44, -0.14],
+        spineUpper: [0.16, -0.16, 0.06],
+        hipL: [-0.12, 0.42, 0.06],
+        kneeL: [0.18, 0, 0],
+        ankleL: [-0.06, 0, -0.06],
+        hipR: [-1.68, -0.12, -0.10],
+        kneeR: [0.05, 0, 0],
+        ankleR: [-0.28, 0, 0],
+        groundMode: 'left',
+        activeLimb: 'right-leg',
+      })
+    );
+    return evaluateKeyframes(
+      [
+        { t: 0.0, pose: stanceBase },
+        { t: 0.36, pose: rise, ease: easeOutQuart },
+        { t: 0.62, pose: chop, ease: easeOutExpo },
+        { t: 0.80, pose: chop },
+        { t: 1.0, pose: stanceBase, ease: easeInOutCubic },
+      ],
+      phase
+    );
+  }
+
+  if (t.includes('huryeo')) {
+    // Authentic Kukkiwon Dwi-huryeo-chagi (Spinning Hook Kick): 180° spin + head spot -> high sweeping heel hook!
+    const spinCoil = groundPoseToFloor(
+      mergePose(createNeutralPose(), {
+        ...guardArms,
+        pelvisRot: [0.24, -Math.PI * 0.94, -0.14],
+        spineUpper: [0.14, -0.28, 0.08],
+        neck: [-0.10, -0.62, 0.06],
+        head: [-0.10, -0.72, 0.06],
+        hipL: [-0.20, 0.16, 0.06],
+        kneeL: [0.34, 0, 0],
+        ankleL: [-0.14, 0, 0],
+        hipR: [-0.46, 0.14, -0.28],
+        kneeR: [1.96, 0, 0],
+        groundMode: 'left',
+        activeLimb: 'right-leg',
+      })
+    );
+    const highSweep = groundPoseToFloor(
+      mergePose(createNeutralPose(), {
+        ...guardArms,
+        pelvisRot: [0.46, -Math.PI * 1.18, -0.56],
+        spineLower: [0.14, -0.22, 0.22],
+        spineUpper: [0.16, -0.28, 0.24],
+        neck: [-0.16, -0.58, 0.14],
+        head: [-0.12, -0.62, 0.14],
+        hipL: [-0.36, 0.24, 0.14],
+        kneeL: [0.18, 0, 0],
+        ankleL: [0.06, 0, -0.12],
+        hipR: [0.76, 0.28, -1.76],
+        kneeR: [0.06, 0, 0],
+        ankleR: [0.56, 0, 0],
+        groundMode: 'left',
+        activeLimb: 'right-leg',
+      })
+    );
+    const hookSnap = groundPoseToFloor(
+      mergePose(createNeutralPose(), {
+        ...guardArms,
+        pelvisRot: [0.38, -Math.PI * 1.56, -0.46],
+        spineLower: [0.10, -0.18, 0.18],
+        spineUpper: [0.12, -0.22, 0.18],
+        neck: [-0.12, -0.46, 0.10],
+        head: [-0.10, -0.48, 0.10],
+        hipL: [-0.28, 0.34, 0.12],
+        kneeL: [0.22, 0, 0],
+        ankleL: [0.02, 0, -0.10],
+        hipR: [0.42, -0.24, -1.86],
+        kneeR: [1.18, 0, 0],
+        ankleR: [0.42, 0, 0],
+        groundMode: 'left',
+        activeLimb: 'right-leg',
+      })
+    );
+    const finish = clonePose(stanceBase);
+    finish.pelvisRot[1] -= Math.PI * 2;
+    return evaluateKeyframes(
+      [
+        { t: 0.0, pose: stanceBase },
+        { t: 0.24, pose: spinCoil, ease: easeOutQuart },
+        { t: 0.48, pose: highSweep, ease: easeOutExpo },
+        { t: 0.68, pose: hookSnap, ease: easeOutExpo },
+        { t: 1.0, pose: finish, ease: easeInOutCubic },
       ],
       phase
     );

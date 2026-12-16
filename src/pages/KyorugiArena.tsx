@@ -225,6 +225,7 @@ export function KyorugiArena(props: PageProps) {
     vfx: simRef.current.vfx,
     refereeCallout: simRef.current.refereeCallout,
     lastImpact: simRef.current.lastImpact,
+    lastFootPlant: simRef.current.lastFootPlant,
     screenShake: simRef.current.screenShake,
     trainingMode: initialNormalizedTab === 'drills',
   });
@@ -645,6 +646,12 @@ export function KyorugiArena(props: PageProps) {
               case 'combo-chain':
                 soundEngine.playComboChain(ev.comboStep ?? 1);
                 break;
+              case 'foot-plant':
+                soundEngine.playFootPlant(ev.intensity ?? 0.85);
+                break;
+              case 'dobok-snap':
+                soundEngine.playDobokSnap(ev.intensity ?? 1.0);
+                break;
             }
             if (ev.speakKorean) soundEngine.speakKorean(ev.speakKorean);
           }
@@ -822,6 +829,7 @@ export function KyorugiArena(props: PageProps) {
         vfx: sim.vfx,
         refereeCallout: sim.refereeCallout,
         lastImpact: sim.lastImpact,
+        lastFootPlant: sim.lastFootPlant,
         screenShake: sim.screenShake,
         trainingMode: sim.mode === 'training',
       };

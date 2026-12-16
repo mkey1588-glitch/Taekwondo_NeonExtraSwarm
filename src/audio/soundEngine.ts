@@ -258,6 +258,88 @@ class SoundEngine {
     noise.stop(now + 0.25);
   }
 
+  /** v3.0 Soft cushioned EVA competition mat footstep landing thud */
+  public playFootPlant(intensity = 1): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const p = Math.max(0.35, Math.min(1.4, intensity));
+
+    // Warm cushioned EVA mat bass thump
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(98 * (0.92 + p * 0.1), now);
+    osc.frequency.exponentialRampToValueAtTime(40, now + 0.085);
+
+    gain.gain.setValueAtTime(this.gainScale(0.26 * p), now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.11);
+
+    // Subtle bare-foot mat touch brush
+    const noise = ctx.createBufferSource();
+    noise.buffer = this.getNoiseBuffer(ctx);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(680, now);
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(this.gainScale(0.14 * p), now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+
+    noise.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(ctx.destination);
+    noise.start(now);
+    noise.stop(now + 0.06);
+  }
+
+  /** v3.0 Crisp heavy cotton Dobok martial-arts uniform snap on explosive Kime/block */
+  public playDobokSnap(intensity = 1): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const p = Math.max(0.4, Math.min(1.4, intensity));
+
+    // Tight high-energy cotton whip crack
+    const noise = ctx.createBufferSource();
+    noise.buffer = this.getNoiseBuffer(ctx);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1450, now);
+    bp.frequency.exponentialRampToValueAtTime(2900, now + 0.022);
+    bp.frequency.exponentialRampToValueAtTime(980, now + 0.075);
+    bp.Q.setValueAtTime(2.4, now);
+
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(0.001, now);
+    nGain.gain.linearRampToValueAtTime(this.gainScale(0.48 * p), now + 0.008);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+
+    noise.connect(bp);
+    bp.connect(nGain);
+    nGain.connect(ctx.destination);
+    noise.start(now);
+    noise.stop(now + 0.095);
+
+    // Secondary cloth air-pop body
+    const pop = ctx.createOscillator();
+    const pGain = ctx.createGain();
+    pop.type = 'triangle';
+    pop.frequency.setValueAtTime(340, now);
+    pop.frequency.exponentialRampToValueAtTime(110, now + 0.045);
+    pGain.gain.setValueAtTime(this.gainScale(0.2 * p), now);
+    pGain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+
+    pop.connect(pGain);
+    pGain.connect(ctx.destination);
+    pop.start(now);
+    pop.stop(now + 0.06);
+  }
+
   /** v2.0 Mat friction footwork slide (1x/2x forward/back/diagonal slide) */
   public playFootworkSlide(doubleSlide = false): void {
     const ctx = this.getContext();

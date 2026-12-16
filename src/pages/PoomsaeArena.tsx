@@ -4,6 +4,7 @@ import {
   BookOpen,
   Camera,
   Eye,
+  Film,
   Flame,
   Gavel,
   GraduationCap,
@@ -13,6 +14,7 @@ import {
   Swords,
 } from 'lucide-react';
 import type {
+  KukkiwonVideoRef,
   PageProps,
   PoomsaeFaultType,
   PoomsaeScoreBreakdown,
@@ -26,6 +28,7 @@ import { BELT_VISUALS, useDojangStore } from '../store/useDojangStore';
 import { soundEngine } from '../audio/soundEngine';
 import { useI18n } from '../i18n';
 import { KoreanTerm } from '../components/common/KoreanTerm';
+import { KukkiwonVideoEmbed } from '../components/common/KukkiwonVideoEmbed';
 import { PoomsaeCanvas, type BeltVisualStyle } from '../components/poomsae/PoomsaeCanvas';
 import { YeonmuseonMap, type StepResultBadge } from '../components/poomsae/YeonmuseonMap';
 import { FormSelectorDrawer } from '../components/poomsae/FormSelectorDrawer';
@@ -85,8 +88,10 @@ export function PoomsaeArena({
 
   // Shared 3D Stage State
   const [stepIndex, setStepIndex] = useState(0);
+  const [stepPhase, setStepPhase] = useState(1.0);
   const [cameraPreset, setCameraPreset] = useState<PoomsaeCameraPreset>('dojang-34');
   const [showBiomechanics, setShowBiomechanics] = useState(false);
+  const [showKukkiwonRef, setShowKukkiwonRef] = useState(false);
   const [dobokBeltSource, setDobokBeltSource] = useState<'form' | 'player'>('form');
   const [transitionNonce, setTransitionNonce] = useState(0);
   const [kihapBurstNonce, setKihapBurstNonce] = useState(0);
@@ -297,6 +302,65 @@ export function PoomsaeArena({
     return POOMSAE_LIST[idx + 1];
   }, [activeForm.id]);
 
+  // Official Kukkiwon Video Reference for active Poomsae (with safe fallback)
+  const activeVideoRef: KukkiwonVideoRef = useMemo(() => {
+    if (activeForm.kukkiwonVideo) return activeForm.kukkiwonVideo;
+    return {
+      youtubeUrl: `https://www.youtube.com/@kukkiwonpr/search?query=${encodeURIComponent(activeForm.nameKo)}`,
+      titleKo: `국기원 공식 품새 — ${activeForm.nameKo}`,
+      titleEn: `Official Kukkiwon Poomsae — ${activeForm.nameEn}`,
+      titleZh: `国技院官方品势示范 — ${activeForm.nameZh || activeForm.nameEn}`,
+      officialChannel: 'Kukkiwon World Taekwondo Headquarters',
+      verified: false,
+      phases: [
+        {
+          phaseKey: 'chamber',
+          label: { zh: '蓄力预备 (예비동작)', en: 'Chamber Prep', ko: '예비동작' },
+          startRatio: 0,
+          endRatio: 0.28,
+          cue: {
+            zh: '转头定目、重心下沉、主副手严格按国技院路径蓄力。',
+            en: 'Turn gaze first, sink center of gravity, load reaction fist tightly.',
+            ko: '시선 먼저 전환 후 중심을 낮추며 예비동작을 정확히 취합니다.',
+          },
+        },
+        {
+          phaseKey: 'rotation',
+          label: { zh: '转髋拧臂发力', en: 'Hip & Forearm Twist', ko: '허리·팔목 회전' },
+          startRatio: 0.28,
+          endRatio: 0.58,
+          cue: {
+            zh: '蹬地送髋带动上体轴转，小臂螺旋拧转加速爆发。',
+            en: 'Drive off rear leg, rotate hips into line, initiate corkscrew forearm snap.',
+            ko: '뒷발 추진과 허리 회전으로 팔목 비틀기를 가속합니다.',
+          },
+        },
+        {
+          phaseKey: 'impact',
+          label: { zh: '寸劲定型 (절도)', en: 'Kime Peak Lock', ko: '절도·정점 정지' },
+          startRatio: 0.58,
+          endRatio: 0.84,
+          cue: {
+            zh: '步型落稳与手脚终点同步到位，副手紧扣腰侧，展现清晰寸劲。',
+            en: 'Foot plant and strike lock simultaneously with tight Hikite pulling fist.',
+            ko: '발 착지와 손기술 정점을 동시에 맞추며 반대손을 허리에 당깁니다.',
+          },
+        },
+        {
+          phaseKey: 'rechamber',
+          label: { zh: '稳态保持与衔接', en: 'Balanced Hold', ko: '균형 유지·연결' },
+          startRatio: 0.84,
+          endRatio: 1.0,
+          cue: {
+            zh: '上体端正不晃动，保持呼吸沉稳与目光专注，准备衔接下一动作。',
+            en: 'Hold upright posture and calm focus with zero sway before next step.',
+            ko: '상체 흔들림 없이 호흡과 시선을 안정시켜 다음 동작으로 연결합니다.',
+          },
+        },
+      ],
+    };
+  }, [activeForm]);
+
   const cameraPresets: Array<{ id: PoomsaeCameraPreset; label: string }> = [
     { id: 'dojang-34', label: t('poomsae.camDojang34') },
     { id: 'front-judge', label: t('poomsae.camFront') },
@@ -319,57 +383,77 @@ export function PoomsaeArena({
           </h1>
         </div>
 
-        {/* 3 Interactive Modes Segmented Control */}
-        <div className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl glass-panel border border-white/10">
-          {(
-            [
-              {
-                id: 'study',
-                label: t('poomsae.modeStudy'),
-                sub: ui.modeStudySub,
-                icon: BookOpen,
-              },
-              {
-                id: 'execute',
-                label: t('poomsae.modeExecute'),
-                sub: ui.modeExecuteSub,
-                icon: PlayCircle,
-              },
-              {
-                id: 'referee',
-                label: t('poomsae.modeReferee'),
-                sub: ui.modeRefereeSub,
-                icon: Gavel,
-              },
-            ] as const
-          ).map((tab) => {
-            const Icon = tab.icon;
-            const active = mode === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => {
-                  soundEngine.unlockAudio();
-                  soundEngine.playUiClick();
-                  setMode(tab.id);
-                }}
-                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl transition-all cursor-pointer ${
-                  active
-                    ? 'bg-gradient-to-r from-[#1E6BFF] to-[#2B7BFF] text-white shadow-[0_0_20px_-4px_rgba(30,107,255,0.7)]'
-                    : 'text-[#A9B2C3] hover:text-[#F5F2EB] hover:bg-white/[0.04]'
-                }`}
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                <div className="text-left leading-tight">
-                  <div className="text-xs font-bold">{tab.label}</div>
-                  <div className={`text-[10px] ${active ? 'text-blue-100' : 'text-[#A9B2C3]/75'}`}>
-                    {tab.sub}
+        {/* 3 Interactive Modes + Kukkiwon Official Video Reference Toggle */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl glass-panel border border-white/10">
+            {(
+              [
+                {
+                  id: 'study',
+                  label: t('poomsae.modeStudy'),
+                  sub: ui.modeStudySub,
+                  icon: BookOpen,
+                },
+                {
+                  id: 'execute',
+                  label: t('poomsae.modeExecute'),
+                  sub: ui.modeExecuteSub,
+                  icon: PlayCircle,
+                },
+                {
+                  id: 'referee',
+                  label: t('poomsae.modeReferee'),
+                  sub: ui.modeRefereeSub,
+                  icon: Gavel,
+                },
+              ] as const
+            ).map((tab) => {
+              const Icon = tab.icon;
+              const active = mode === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    soundEngine.unlockAudio();
+                    soundEngine.playUiClick();
+                    setMode(tab.id);
+                  }}
+                  className={`flex items-center gap-2 px-3.5 py-2 rounded-xl transition-all cursor-pointer ${
+                    active
+                      ? 'bg-gradient-to-r from-[#1E6BFF] to-[#2B7BFF] text-white shadow-[0_0_20px_-4px_rgba(30,107,255,0.7)]'
+                      : 'text-[#A9B2C3] hover:text-[#F5F2EB] hover:bg-white/[0.04]'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <div className="text-left leading-tight">
+                    <div className="text-xs font-bold">{tab.label}</div>
+                    <div className={`text-[10px] ${active ? 'text-blue-100' : 'text-[#A9B2C3]/75'}`}>
+                      {tab.sub}
+                    </div>
                   </div>
-                </div>
-              </button>
-            );
-          })}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.unlockAudio();
+              soundEngine.playUiClick();
+              setShowKukkiwonRef((prev) => !prev);
+            }}
+            aria-pressed={showKukkiwonRef}
+            className={`inline-flex items-center gap-2 px-3.5 py-2.5 rounded-2xl border text-xs font-bold transition-all cursor-pointer ${
+              showKukkiwonRef
+                ? 'bg-gradient-to-r from-[#E63946]/25 to-[#F0B93A]/20 border-[#F0B93A]/70 text-[#FFD466] shadow-[0_0_22px_-6px_rgba(240,185,58,0.55)]'
+                : 'glass-panel border-white/15 text-[#F5F2EB] hover:border-[#F0B93A]/50 hover:text-[#FFD466]'
+            }`}
+          >
+            <Film className="w-4 h-4 text-[#E63946]" />
+            <span>{t('poomsae.kukkiwonRefToggle')}</span>
+          </button>
         </div>
       </div>
 
@@ -389,10 +473,14 @@ export function PoomsaeArena({
         }}
       />
 
-      {/* Primary Stage: TRUE 3D Kukkiwon Dojang Canvas + Interactive Yeonmuseon Floor Diagram */}
+      {/* Primary Stage: TRUE 3D Kukkiwon Dojang Canvas + (Official Kukkiwon Video Comparison OR Yeonmuseon Sidebar) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         {/* True 3D Three.js Articulated Dobok Viewport */}
-        <div className="lg:col-span-8 xl:col-span-9 relative rounded-2xl border border-white/12 bg-[#090D16] overflow-hidden shadow-2xl h-[400px] sm:h-[460px] lg:h-[510px]">
+        <div
+          className={`${
+            showKukkiwonRef ? 'lg:col-span-7' : 'lg:col-span-8 xl:col-span-9'
+          } relative rounded-2xl border border-white/12 bg-[#090D16] overflow-hidden shadow-2xl h-[410px] sm:h-[470px] lg:h-[520px]`}
+        >
           {currentStep && (
             <PoomsaeCanvas
               form={activeForm}
@@ -406,6 +494,9 @@ export function PoomsaeArena({
               fault={mode === 'referee' ? activeFault : 'none'}
               kihapBurstNonce={kihapBurstNonce}
               impactFlash={impactFlash}
+              showPhaseHud={mode === 'study'}
+              enableFoley={mode !== 'referee'}
+              onPhaseChange={setStepPhase}
             />
           )}
 
@@ -509,37 +600,116 @@ export function PoomsaeArena({
           </div>
         </div>
 
-        {/* Right Sidebar: Interactive Yeonmuseon Floor Diagram + Academy Links */}
-        <div className="lg:col-span-4 xl:col-span-3 flex flex-col gap-3.5 justify-between">
-          <YeonmuseonMap
-            form={activeForm}
-            currentStepIndex={stepIndex}
-            interactive={mode === 'study'}
-            onSelectStep={handleSelectStepStudy}
-            stepStatuses={mode === 'study' ? undefined : stepStatuses}
-            className="flex-1"
-          />
+        {/* Right Sidebar: Official Kukkiwon Video Reference Comparison (when active) OR Interactive Yeonmuseon */}
+        {showKukkiwonRef ? (
+          <div className="lg:col-span-5 flex flex-col justify-between gap-3">
+            <KukkiwonVideoEmbed
+              video={activeVideoRef}
+              activeRatio={stepPhase}
+              compact
+              className="flex-1"
+            />
+          </div>
+        ) : (
+          <div className="lg:col-span-4 xl:col-span-3 flex flex-col gap-3.5 justify-between">
+            <YeonmuseonMap
+              form={activeForm}
+              currentStepIndex={stepIndex}
+              interactive={mode === 'study'}
+              onSelectStep={handleSelectStepStudy}
+              stepStatuses={mode === 'study' ? undefined : stepStatuses}
+              className="flex-1"
+            />
 
-          <div className="hud-card rounded-2xl p-3.5 border border-white/10 space-y-2.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-[#A9B2C3] font-medium">{ui.personalBest}</span>
-              <span className="font-score font-bold text-[#F5F2EB]">
-                {activeRecord ? `${activeRecord.bestScore.toFixed(2)} / 10.00` : ui.notScored}
+            <div className="hud-card rounded-2xl p-3.5 border border-white/10 space-y-2.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-[#A9B2C3] font-medium">{ui.personalBest}</span>
+                <span className="font-score font-bold text-[#F5F2EB]">
+                  {activeRecord ? `${activeRecord.bestScore.toFixed(2)} / 10.00` : ui.notScored}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-[#A9B2C3] font-medium">{ui.simsaPassMark}</span>
+                <span className="font-score font-bold text-[#22C58B]">≥ 6.50 / 10.00</span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    onNavigate('codex');
+                  }}
+                  className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-white/[0.04] hover:bg-white/10 border border-white/10 text-[11px] font-semibold text-[#F5F2EB] transition-colors cursor-pointer"
+                >
+                  <GraduationCap className="w-3.5 h-3.5 text-[#4C8DFF]" />
+                  <span>{ui.codexBtn}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    onNavigate('simsa');
+                  }}
+                  className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-[#F0B93A]/12 hover:bg-[#F0B93A]/20 border border-[#F0B93A]/35 text-[11px] font-semibold text-[#F0B93A] transition-colors cursor-pointer"
+                >
+                  <Award className="w-3.5 h-3.5" />
+                  <span>{ui.simsaBtn}</span>
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  onNavigate('kyorugi');
+                }}
+                className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl bg-[#E63946]/10 hover:bg-[#E63946]/20 border border-[#E63946]/30 text-[11px] font-semibold text-[#FF858E] transition-colors cursor-pointer"
+              >
+                <Swords className="w-3.5 h-3.5" />
+                <span>{ui.kyorugiBtn}</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* When Kukkiwon Video Comparison is expanded side-by-side, preserve Yeonmuseon Map cleanly in a compact companion strip */}
+      {showKukkiwonRef && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+          <div className="lg:col-span-4">
+            <YeonmuseonMap
+              form={activeForm}
+              currentStepIndex={stepIndex}
+              interactive={mode === 'study'}
+              onSelectStep={handleSelectStepStudy}
+              stepStatuses={mode === 'study' ? undefined : stepStatuses}
+              compact
+            />
+          </div>
+          <div className="lg:col-span-8 hud-card rounded-2xl p-4 border border-white/10 flex flex-col justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#F0B93A]">
+                {t('kukkiwonVideo.officialHeader')} · {activeForm.nameKo}
+              </div>
+              <span className="font-score text-xs text-[#22C58B]">
+                {ui.personalBest}: {activeRecord ? `${activeRecord.bestScore.toFixed(2)}/10.00` : ui.notScored}
               </span>
             </div>
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-[#A9B2C3] font-medium">{ui.simsaPassMark}</span>
-              <span className="font-score font-bold text-[#22C58B]">≥ 6.50 / 10.00</span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 pt-1">
+            <p className="text-xs text-[#A9B2C3] leading-relaxed">
+              {locale === 'zh'
+                ? activeForm.summaryZh || activeForm.summary
+                : locale === 'ko'
+                ? activeForm.summaryKo || activeForm.summary
+                : activeForm.summary}
+            </p>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => {
                   soundEngine.playUiClick();
                   onNavigate('codex');
                 }}
-                className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-white/[0.04] hover:bg-white/10 border border-white/10 text-[11px] font-semibold text-[#F5F2EB] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 py-2 px-3 rounded-xl bg-white/[0.04] hover:bg-white/10 border border-white/10 text-xs font-semibold text-[#F5F2EB] transition-colors cursor-pointer"
               >
                 <GraduationCap className="w-3.5 h-3.5 text-[#4C8DFF]" />
                 <span>{ui.codexBtn}</span>
@@ -550,26 +720,26 @@ export function PoomsaeArena({
                   soundEngine.playUiClick();
                   onNavigate('simsa');
                 }}
-                className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-[#F0B93A]/12 hover:bg-[#F0B93A]/20 border border-[#F0B93A]/35 text-[11px] font-semibold text-[#F0B93A] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 py-2 px-3 rounded-xl bg-[#F0B93A]/12 hover:bg-[#F0B93A]/20 border border-[#F0B93A]/35 text-xs font-semibold text-[#F0B93A] transition-colors cursor-pointer"
               >
                 <Award className="w-3.5 h-3.5" />
                 <span>{ui.simsaBtn}</span>
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  onNavigate('kyorugi');
+                }}
+                className="inline-flex items-center gap-1.5 py-2 px-3 rounded-xl bg-[#E63946]/10 hover:bg-[#E63946]/20 border border-[#E63946]/30 text-xs font-semibold text-[#FF858E] transition-colors cursor-pointer"
+              >
+                <Swords className="w-3.5 h-3.5" />
+                <span>{ui.kyorugiBtn}</span>
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.playUiClick();
-                onNavigate('kyorugi');
-              }}
-              className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl bg-[#E63946]/10 hover:bg-[#E63946]/20 border border-[#E63946]/30 text-[11px] font-semibold text-[#FF858E] transition-colors cursor-pointer"
-            >
-              <Swords className="w-3.5 h-3.5" />
-              <span>{ui.kyorugiBtn}</span>
-            </button>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Mode-Specific Control Deck & Interactive Workspace */}
       {mode === 'study' && currentStep && (

@@ -9,6 +9,7 @@ import { useI18n } from '../../i18n';
 import type {
   CombatVfx,
   FighterState,
+  FootPlantEvent,
   PssImpactEvent,
   RefereeCallout,
 } from '../../engine/combat/combatTypes';
@@ -25,6 +26,7 @@ export interface LiveOctagonRenderState {
   vfx: CombatVfx[];
   refereeCallout: RefereeCallout | null;
   lastImpact: PssImpactEvent | null;
+  lastFootPlant?: FootPlantEvent | null;
   screenShake: number;
   trainingMode: boolean;
 }
@@ -68,11 +70,20 @@ function fighterTo3DInput(f: FighterState): OctagonFighterRenderInput {
     phase = 0.65;
   }
 
+  // Keep pose evaluation anchored to the starting stance during stance-switching footwork
+  // because kyorugiPoses3d animates smoothly from startStance -> midPass -> mirrorPose(startStance)
+  const poseStanceSide: 'left' | 'right' =
+    f.footwork?.hasFlippedStance
+      ? f.stanceSide === 'left'
+        ? 'right'
+        : 'left'
+      : f.stanceSide;
+
   return {
     x: f.x,
     z: f.z,
     facing: f.facing,
-    stanceSide: f.stanceSide,
+    stanceSide: poseStanceSide,
     action,
     phase,
     blockZone: f.activeBlockZone,
@@ -83,6 +94,9 @@ function fighterTo3DInput(f: FighterState): OctagonFighterRenderInput {
     hitFlashTimer: f.hitFlashTimer,
     moveSpeed: Math.max(-1, Math.min(1, (f.vx * f.facing) / 2.8)),
     lateralSpeed: Math.max(-1, Math.min(1, f.vz / 2.2)),
+    gaitPhase: f.gaitPhase,
+    moveDir: f.moveDir,
+    footworkSubBeat: f.footwork?.subBeat ?? 0,
     staminaRatio: f.stamina / Math.max(1, f.maxStamina),
   };
 }
@@ -135,6 +149,8 @@ export function OctagonCanvas({
     let lastNow = performance.now();
     let overlaySyncAccum = 0;
     let lastSeenImpactId = -1;
+    let lastSeenFootPlantId = -1;
+    let lastReplayTime = -1;
 
     const frameLoop = (now: number) => {
       const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
@@ -142,10 +158,15 @@ export function OctagonCanvas({
 
       const rf = replayFrameRef.current;
       if (rf) {
+        const isManualScrub =
+          lastReplayTime >= 0 &&
+          (rf.timeSec < lastReplayTime || rf.timeSec - lastReplayTime > 0.25);
+        lastReplayTime = rf.timeSec;
         // Replay / IVR 3D Mode
         ctrl.update(
           {
             simTime: rf.timeSec,
+            isReplayScrub: isManualScrub,
             chung: {
               x: rf.chung.x,
               z: rf.chung.z,
@@ -155,6 +176,13 @@ export function OctagonCanvas({
               phase: rf.chung.actionPhase,
               blockZone: rf.chung.activeBlockZone,
               feint: rf.chung.feintActive,
+              gaitPhase: rf.chung.gaitPhase ?? 0,
+              moveDir: rf.chung.moveDir ?? 0,
+              footworkSubBeat:
+                (rf.chung.action === 'forward-slide-2' || rf.chung.action === 'back-slide-2') &&
+                rf.chung.actionPhase >= 0.5
+                  ? 1
+                  : 0,
               staminaRatio: rf.chung.stamina / 100,
             },
             hong: {
@@ -166,6 +194,13 @@ export function OctagonCanvas({
               phase: rf.hong.actionPhase,
               blockZone: rf.hong.activeBlockZone,
               feint: rf.hong.feintActive,
+              gaitPhase: rf.hong.gaitPhase ?? 0,
+              moveDir: rf.hong.moveDir ?? 0,
+              footworkSubBeat:
+                (rf.hong.action === 'forward-slide-2' || rf.hong.action === 'back-slide-2') &&
+                rf.hong.actionPhase >= 0.5
+                  ? 1
+                  : 0,
               staminaRatio: rf.hong.stamina / 100,
             },
             showDistanceRings: showRingsRef.current,
@@ -176,6 +211,14 @@ export function OctagonCanvas({
         // Live 60fps Olympic Match / Drills Mode
         const st = renderStateRef.current;
         const imp = st.lastImpact;
+        const fp = st.lastFootPlant ?? null;
+        const footPlantTrigger =
+          fp && fp.id !== lastSeenFootPlantId
+            ? (() => {
+                lastSeenFootPlantId = fp.id;
+                return { id: fp.id, x: fp.x, z: fp.z, intensity: fp.intensity };
+              })()
+            : null;
         const impactTrigger =
           imp && imp.id !== lastSeenImpactId
             ? (() => {
@@ -208,6 +251,7 @@ export function OctagonCanvas({
             hong: fighterTo3DInput(st.hong),
             screenShake: st.screenShake,
             showDistanceRings: showRingsRef.current,
+            footPlantTrigger,
             impactTrigger,
           },
           dt

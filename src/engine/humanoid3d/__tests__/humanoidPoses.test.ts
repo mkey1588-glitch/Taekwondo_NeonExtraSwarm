@@ -1,6 +1,13 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { POOMSAE_LIST, CANONICAL_STANCE_IDS } from '../../../data/poomsae';
+import { TECHNIQUES } from '../../../data/techniques';
+import {
+  BLOCK_MOVES,
+  COMBO_CATALOG,
+  FEINT_MOVES,
+  FOOTWORK_MOVES,
+} from '../../../data/combatCurriculum';
 import type {
   CombatAttackId,
   FeintId,
@@ -14,13 +21,19 @@ import {
   KYORUGI_IDLE_GUARD_POSE,
   RibbonTrail3D,
   STANCE_BASES_3D,
+  bakeTechniqueThumbnails3D,
   blendPoses,
   computeJointPositionsFK,
   createNeutralPose,
   createOrbitCameraController,
   createTaekwondoHumanoid,
+  disposeThumbnailBaker,
   getKyorugiFighterPose3D,
   getPoomsaeStepPose3D,
+  getTechniqueDemoMeta,
+  getTechniqueDemoPose3D,
+  getTechniqueHeroPhase,
+  getTechniqueThumbnail3D,
   mirrorPose,
   validatePoseFinite,
 } from '../index';
@@ -134,13 +147,17 @@ describe('Poomsae 3D Biomechanical Poses (All 17 Forms / 310+ Steps)', () => {
       expect(minFootY).toBeLessThanOrEqual(0.03);
     }
 
-    // Ap-kubi lowers pelvis noticeably compared to Naranhi-seogi & stretches legs long
+    // Ap-kubi lowers pelvis noticeably (~18cm Kukkiwon drop), keeps rear knee 0° straight,
+    // and spans genuine 4.5-foot length (~0.85m+ ankle-to-ankle)!
     const naranhi = STANCE_BASES_3D['naranhi-seogi'];
     const apKubi = STANCE_BASES_3D['ap-kubi'];
-    expect(apKubi.pelvisPos[1]).toBeLessThan(naranhi.pelvisPos[1] - 0.08);
+    expect(apKubi.pelvisPos[1]).toBeLessThan(naranhi.pelvisPos[1] - 0.14);
+    expect(apKubi.kneeR[0]).toBeLessThanOrEqual(0.02);
     const apKubiFK = computeJointPositionsFK(apKubi);
     const stanceSpanZ = Math.abs(apKubiFK.ankleL[2] - apKubiFK.ankleR[2]);
-    expect(stanceSpanZ).toBeGreaterThan(0.62);
+    expect(stanceSpanZ).toBeGreaterThan(0.80);
+    expect(apKubiFK.heelL[1]).toBeLessThan(0.04);
+    expect(apKubiFK.heelR[1]).toBeLessThan(0.04);
 
     // Beom-seogi visibly lifts front heel above front toe tip!
     const beomFK = computeJointPositionsFK(STANCE_BASES_3D['beom-seogi']);
@@ -278,6 +295,71 @@ describe('Kyorugi 3D Combat Poses (9 Footworks, 3 Feints, 3-Zone Blocks, All Att
     // Dwi-huryeo-chagi sweeps high past head level during spinning hook
     const hookFK = computeJointPositionsFK(getKyorugiFighterPose3D({ action: 'dwi-huryeo-chagi', phase: 0.46 }));
     expect(hookFK.ankleR[1]).toBeGreaterThan(1.20);
+  });
+
+  it('produces natural non-sliding walking gait, 1x slide hop arc, and 2-beat double slide cadence', () => {
+    const idleY = KYORUGI_IDLE_GUARD_POSE.pelvisPos[1];
+
+    // Step-and-gather walking gait alternates lifting left & right feet off mat (zero rigid gliding!)
+    const walkStepA = computeJointPositionsFK(
+      getKyorugiFighterPose3D({ action: 'fighting-idle', moveSpeed: 0.9, moveDir: 1, gaitPhase: Math.PI * 0.5 })
+    );
+    const walkStepB = computeJointPositionsFK(
+      getKyorugiFighterPose3D({ action: 'fighting-idle', moveSpeed: 0.9, moveDir: 1, gaitPhase: Math.PI * 1.5 })
+    );
+    expect(walkStepA.ankleL[1]).toBeGreaterThan(walkStepA.ankleR[1] + 0.04);
+    expect(walkStepB.ankleR[1]).toBeGreaterThan(walkStepB.ankleL[1] + 0.04);
+
+    // 1x Forward Slide: anticipation crouch (0.18) -> airborne peak (0.52) -> grounded cushion (0.80)
+    const s1Load = getKyorugiFighterPose3D({ action: 'forward-slide-1', phase: 0.18 });
+    const s1Air = getKyorugiFighterPose3D({ action: 'forward-slide-1', phase: 0.52 });
+    const s1Land = getKyorugiFighterPose3D({ action: 'forward-slide-1', phase: 0.80 });
+    expect(s1Load.pelvisPos[1]).toBeLessThan(idleY);
+    expect(s1Air.pelvisPos[1]).toBeGreaterThan(idleY + 0.06);
+    expect(s1Land.pelvisPos[1]).toBeLessThan(s1Air.pelvisPos[1] - 0.06);
+
+    // 2x Forward Slide: two distinct airborne peaks (0.24 & 0.76) separated by grounded mid-beat (0.50)!
+    const s2Beat1 = getKyorugiFighterPose3D({ action: 'forward-slide-2', phase: 0.24 });
+    const s2Touch = getKyorugiFighterPose3D({ action: 'forward-slide-2', phase: 0.50 });
+    const s2Beat2 = getKyorugiFighterPose3D({ action: 'forward-slide-2', phase: 0.76 });
+    expect(s2Beat1.pelvisPos[1]).toBeGreaterThan(s2Touch.pelvisPos[1] + 0.06);
+    expect(s2Beat2.pelvisPos[1]).toBeGreaterThan(s2Touch.pelvisPos[1] + 0.06);
+  });
+});
+
+describe('v3.0 3D Technique Demo Video Poses & Single-Context Thumbnail Baker', () => {
+  it('evaluates ALL 41 Codex techniques + 9 footworks + 3 feints + 3 blocks + 14 combos with 0 NaN', () => {
+    expect(TECHNIQUES.length).toBeGreaterThanOrEqual(41);
+    const allIds = [
+      ...TECHNIQUES.map((t) => t.id),
+      ...FOOTWORK_MOVES.map((m) => m.id),
+      ...FEINT_MOVES.map((m) => m.id),
+      ...BLOCK_MOVES.map((m) => m.id),
+      ...COMBO_CATALOG.map((c) => c.id),
+    ];
+
+    for (const id of allIds) {
+      const heroPhase = getTechniqueHeroPhase(id);
+      expect(heroPhase).toBeGreaterThan(0);
+      expect(heroPhase).toBeLessThan(1);
+
+      const meta = getTechniqueDemoMeta(id);
+      expect(['poomsae', 'kyorugi']).toContain(meta.recommendedMode);
+
+      for (const phase of [0.0, 0.25, 0.5, heroPhase, 0.85, 1.0]) {
+        const pose = getTechniqueDemoPose3D(id, phase);
+        const check = validatePoseFinite(pose);
+        expect(check.valid, `TechniqueDemo ${id} phase=${phase}: ${check.invalidFields.join(',')}`).toBe(true);
+      }
+    }
+  });
+
+  it('degrades gracefully in headless Node without throwing on thumbnail baker calls', async () => {
+    const thumb = getTechniqueThumbnail3D('ap-kubi');
+    expect(thumb === null || typeof thumb === 'string').toBe(true);
+    const batch = await bakeTechniqueThumbnails3D([{ id: 'ap-kubi' }, { id: 'dollyeo-chagi' }]);
+    expect(typeof batch).toBe('object');
+    disposeThumbnailBaker();
   });
 });
 

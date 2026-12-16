@@ -23,6 +23,7 @@ import {
   type OrbitCameraController,
 } from '../../engine/humanoid3d';
 import { useI18n } from '../../i18n';
+import { soundEngine } from '../../audio/soundEngine';
 import type { PoomsaeCameraPreset } from './poomsaeCopy';
 
 export interface BeltVisualStyle {
@@ -47,6 +48,9 @@ export interface PoomsaeCanvasProps {
   fault?: PoomsaeFaultType | null;
   kihapBurstNonce?: number;
   impactFlash?: 'perfect' | 'good' | 'miss' | null;
+  showPhaseHud?: boolean;
+  enableFoley?: boolean;
+  onPhaseChange?: (ratio: number) => void;
   className?: string;
 }
 
@@ -369,12 +373,13 @@ function buildDojangEnvironment(scene: THREE.Scene): { dispose: () => void } {
   emblemMesh.position.set(0, 2.48, -4.72);
   envGroup.add(emblemMesh);
 
-  // 5. Studio Lighting Rig (Warm Dojang Key + Overhead Spotlight + Taegeuk Rim Lights)
-  const hemi = new THREE.HemisphereLight(0xf3f6ff, 0x3b2718, 0.78);
+  // 5. Studio 3-Point + Floor-Bounce Lighting Rig (Warm Dojang Key + Taegeuk Rim Halos + Soft Floor Bounce)
+  const hemi = new THREE.HemisphereLight(0xf4f8ff, 0x4d3420, 0.86);
   scene.add(hemi);
 
-  const keyLight = new THREE.DirectionalLight(0xfff1dc, 1.35);
-  keyLight.position.set(3.2, 6.2, 4.4);
+  // Warm front-right Key Light casting crisp PCF shadows beneath the sculpted Dobok athlete
+  const keyLight = new THREE.DirectionalLight(0xfff2de, 1.52);
+  keyLight.position.set(3.1, 6.0, 4.5);
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.set(2048, 2048);
   keyLight.shadow.camera.near = 1;
@@ -383,20 +388,28 @@ function buildDojangEnvironment(scene: THREE.Scene): { dispose: () => void } {
   keyLight.shadow.camera.right = 4.5;
   keyLight.shadow.camera.top = 4.5;
   keyLight.shadow.camera.bottom = -4.5;
-  keyLight.shadow.bias = -0.0005;
+  keyLight.shadow.bias = -0.00045;
   scene.add(keyLight);
 
-  const spot = new THREE.SpotLight(0xffdca0, 2.2, 14, Math.PI * 0.3, 0.55, 1.2);
-  spot.position.set(0, 5.6, 0.6);
-  spot.target.position.set(0, 0.8, 0);
+  // Overhead warm Dojang lantern spotlight highlighting sculpted face, V-neck lapels & woven cotton Dobok
+  const spot = new THREE.SpotLight(0xffe2b2, 2.5, 14, Math.PI * 0.32, 0.55, 1.15);
+  spot.position.set(-0.35, 5.5, 1.2);
+  spot.target.position.set(0, 0.95, 0);
   scene.add(spot, spot.target);
 
-  const chungRim = new THREE.PointLight(0x2e7bff, 1.15, 10);
-  chungRim.position.set(-3.8, 2.4, -1.5);
+  // Subtle warm hardwood floor-bounce fill light lifting shadows under jawline, belt knot & Dobok skirt
+  const bounceFill = new THREE.DirectionalLight(0xdca872, 0.42);
+  bounceFill.position.set(0.4, -2.0, 2.4);
+  scene.add(bounceFill);
+
+  // Cool Taegeuk Cobalt Back-Left Rim Light carving crisp white-Dobok silhouette separation
+  const chungRim = new THREE.DirectionalLight(0x4a92ff, 0.95);
+  chungRim.position.set(-4.2, 3.2, -3.6);
   scene.add(chungRim);
 
-  const hongRim = new THREE.PointLight(0xe63946, 0.85, 10);
-  hongRim.position.set(3.8, 2.2, -1.5);
+  // Subtle Taegeuk Crimson-Warm Back-Right Rim Accent
+  const hongRim = new THREE.PointLight(0xff6472, 0.92, 12);
+  hongRim.position.set(3.9, 2.4, -2.8);
   scene.add(hongRim);
 
   return {
@@ -629,11 +642,15 @@ export const PoomsaeCanvas: React.FC<PoomsaeCanvasProps> = ({
   fault = null,
   kihapBurstNonce = 0,
   impactFlash = null,
+  showPhaseHud = false,
+  enableFoley = true,
+  onPhaseChange,
   className = '',
 }) => {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [kihapBannerVisible, setKihapBannerVisible] = useState(false);
+  const [livePhaseRatio, setLivePhaseRatio] = useState(1.0);
 
   // Latest props ref for 60fps loop without recreating WebGL context
   const propsRef = useRef({
@@ -645,6 +662,9 @@ export const PoomsaeCanvas: React.FC<PoomsaeCanvasProps> = ({
     showBiomechanics,
     playbackSpeed,
     fault,
+    showPhaseHud,
+    enableFoley,
+    onPhaseChange,
   });
   propsRef.current = {
     form,
@@ -655,6 +675,9 @@ export const PoomsaeCanvas: React.FC<PoomsaeCanvasProps> = ({
     showBiomechanics,
     playbackSpeed,
     fault,
+    showPhaseHud,
+    enableFoley,
+    onPhaseChange,
   };
 
   // Three.js controllers ref
@@ -701,6 +724,9 @@ export const PoomsaeCanvas: React.FC<PoomsaeCanvasProps> = ({
     transitionDur: 0.65,
     kihapFired: false,
     stompFired: false,
+    snapFired: false,
+    lastPhaseEmitAt: 0,
+    lastEmittedRatio: -1,
     lastStepKey: `${form.id}-${step.stepNumber}-${fault ?? 'none'}-${stepTransitionKey ?? ''}`,
     lastKihapNonce: kihapBurstNonce,
     userOrbited: false,
@@ -796,7 +822,7 @@ export const PoomsaeCanvas: React.FC<PoomsaeCanvasProps> = ({
 
     const camera = new THREE.PerspectiveCamera(42, 16 / 10, 0.1, 45);
     const managed = createManagedRenderer(container, {
-      exposure: 1.14,
+      exposure: 1.16,
       onResize: (w, h) => {
         camera.aspect = Math.max(0.4, w / Math.max(1, h));
         camera.updateProjectionMatrix();
@@ -880,6 +906,17 @@ export const PoomsaeCanvas: React.FC<PoomsaeCanvasProps> = ({
         st.transitionT = Math.min(1.0, st.transitionT + (dt * spd) / Math.max(0.2, st.transitionDur));
       }
 
+      // Throttled live phase broadcast (~20Hz) to synchronize 4-Phase Kukkiwon Indicator & Video Comparison
+      if (
+        (now - st.lastPhaseEmitAt >= 48 || st.transitionT >= 1.0) &&
+        Math.abs(st.transitionT - st.lastEmittedRatio) > 0.012
+      ) {
+        st.lastPhaseEmitAt = now;
+        st.lastEmittedRatio = st.transitionT;
+        setLivePhaseRatio(st.transitionT);
+        p.onPhaseChange?.(st.transitionT);
+      }
+
       // Smoothly translate athlete across 3D Yeonmuseon floor & rotate to facing yaw
       const moveEase = 1 - Math.pow(1 - Math.min(1, st.transitionT * 1.45), 3);
       st.curX = st.fromX + (st.tgtX - st.fromX) * moveEase;
@@ -890,10 +927,12 @@ export const PoomsaeCanvas: React.FC<PoomsaeCanvasProps> = ({
       rig.root.position.set(st.curX, 0, st.curZ);
       rig.root.rotation.y = st.curYaw;
 
-      // Evaluate true 3D multi-phase biomechanical pose (chamber -> hip/forearm twist -> kime)
+      // Evaluate true 3D multi-phase biomechanical pose (Chamber -> Axial Twist -> Kime Lock -> Hold)
+      // Smooth cubic cross-fade over the first 22% so consecutive Kukkiwon movements flow seamlessly
       const phasePose: HumanoidPose3D = getPoomsaeStepPose3D(p.step, st.transitionT, p.fault ?? null);
-      const blendT = Math.min(1, st.transitionT * 2.2);
-      const finalPose = st.transitionT >= 0.999 ? phasePose : blendPoses(st.fromPose, phasePose, blendT);
+      const rawBlend = Math.min(1, st.transitionT / 0.24);
+      const smoothBlend = rawBlend * rawBlend * (3 - 2 * rawBlend);
+      const finalPose = st.transitionT >= 0.999 ? phasePose : blendPoses(st.fromPose, phasePose, smoothBlend);
       st.currentPose = finalPose;
       rig.applyPose(finalPose, dt);
 
@@ -946,19 +985,30 @@ export const PoomsaeCanvas: React.FC<PoomsaeCanvasProps> = ({
       trailA.update(dt);
       trailB.update(dt);
 
-      // Stance stomp dust motes around peak stance lock
-      if (!st.stompFired && st.transitionT >= 0.55) {
+      // Stance stomp dust motes + crisp foot-plant foley around peak stance lock
+      if (!st.stompFired && st.transitionT >= 0.52) {
         st.stompFired = true;
         const sid = (p.step.stanceId || '').toLowerCase();
-        if (
+        const isDeepStance =
           sid.includes('ap-kubi') ||
           sid.includes('dwit-kubi') ||
           sid.includes('juchum') ||
           sid.includes('beom') ||
-          p.step.isKihap
-        ) {
+          p.step.isKihap;
+        if (isDeepStance) {
           tmpDustPos.set(st.curX, 0.03, st.curZ);
           particles.emitFootDust(tmpDustPos, 0xe8d5b7, p.step.isKihap ? 12 : 7);
+          if (p.enableFoley) {
+            soundEngine.playFootPlant(p.step.isKihap ? 1.0 : 0.72);
+          }
+        }
+      }
+
+      // Crisp cotton Dobok snap foley on explosive Kime lock (blocks, punches, strikes)
+      if (!st.snapFired && st.transitionT >= 0.60) {
+        st.snapFired = true;
+        if (p.enableFoley && p.step.tempo !== 'slow' && p.fault !== 'missed-kihap') {
+          soundEngine.playDobokSnap(p.step.isKihap || p.step.tempo === 'explosive' ? 1.0 : 0.7);
         }
       }
 
@@ -1068,6 +1118,10 @@ export const PoomsaeCanvas: React.FC<PoomsaeCanvasProps> = ({
     st.transitionT = 0;
     st.kihapFired = false;
     st.stompFired = false;
+    st.snapFired = false;
+    st.lastEmittedRatio = -1;
+    setLivePhaseRatio(0);
+    propsRef.current.onPhaseChange?.(0);
     threeRef.current.trailA?.clear();
     threeRef.current.trailB?.clear();
   }, [form.id, step, fault, stepTransitionKey]);
@@ -1129,6 +1183,71 @@ export const PoomsaeCanvas: React.FC<PoomsaeCanvasProps> = ({
             <span className="text-[#7BB2FF]">■ Momtong</span>
             <span className="text-[#FDE08B]">■ Arae</span>
           </div>
+        </div>
+      )}
+
+      {/* Live 4-Phase Kukkiwon Execution Indicator (Study Playback) */}
+      {showPhaseHud && (
+        <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-10 pointer-events-none flex items-center gap-1 rounded-xl bg-[#090C12]/80 backdrop-blur-md border border-white/12 px-2.5 py-1.5 shadow-lg">
+          {(
+            [
+              {
+                key: 'chamber',
+                label: t('poomsae.phaseChamber'),
+                start: 0,
+                end: 0.25,
+                activeCls: 'bg-[#1E6BFF]/30 text-[#93C5FD] border-[#4C8DFF]/65',
+                dotCls: 'bg-[#4C8DFF]',
+              },
+              {
+                key: 'rotation',
+                label: t('poomsae.phaseRotation'),
+                start: 0.25,
+                end: 0.55,
+                activeCls: 'bg-[#F0B93A]/28 text-[#FFD466] border-[#F0B93A]/65',
+                dotCls: 'bg-[#FFD466]',
+              },
+              {
+                key: 'impact',
+                label: t('poomsae.phaseImpact'),
+                start: 0.55,
+                end: 0.80,
+                activeCls: 'bg-[#E63946]/28 text-[#FF858E] border-[#E63946]/65',
+                dotCls: 'bg-[#FF5A67]',
+              },
+              {
+                key: 'rechamber',
+                label: t('poomsae.phaseRechamber'),
+                start: 0.80,
+                end: 1.01,
+                activeCls: 'bg-[#22C58B]/25 text-[#6EE7B7] border-[#22C58B]/60',
+                dotCls: 'bg-[#22C58B]',
+              },
+            ] as const
+          ).map((ph, idx) => {
+            const isActive = livePhaseRatio >= ph.start && livePhaseRatio < ph.end;
+            const isPast = livePhaseRatio >= ph.end;
+            return (
+              <div
+                key={ph.key}
+                className={`flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] font-bold transition-all duration-150 ${
+                  isActive
+                    ? `${ph.activeCls} scale-[1.03]`
+                    : isPast
+                    ? 'border-white/10 bg-white/[0.04] text-[#D8DFEC]/75'
+                    : 'border-transparent bg-transparent text-[#A9B2C3]/55'
+                }`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    isActive ? `${ph.dotCls} animate-pulse` : isPast ? `${ph.dotCls} opacity-50` : 'bg-white/20'
+                  }`}
+                />
+                <span>{ph.label}</span>
+                {idx < 3 && <span className="ml-0.5 text-white/20">›</span>}
+              </div>
+            );
+          })}
         </div>
       )}
 

@@ -3,13 +3,22 @@ import { TAEGEUK_1_TO_4 } from './taegeuk1to4';
 import { TAEGEUK_5_TO_8 } from './taegeuk5to8';
 import { DAN_FORMS as RAW_DAN_FORMS } from './danForms';
 import { localizePoomsaeForm } from './poomsaeI18n';
+import { getPoomsaeVideoRef } from '../kukkiwonVideos';
+
+function hydratePoomsaeForm(form: PoomsaeForm): PoomsaeForm {
+  const localized = localizePoomsaeForm(form);
+  return {
+    ...localized,
+    kukkiwonVideo: getPoomsaeVideoRef(localized.id),
+  };
+}
 
 export const TAEGEUK_FORMS: PoomsaeForm[] = [
   ...TAEGEUK_1_TO_4,
   ...TAEGEUK_5_TO_8,
-].map(localizePoomsaeForm);
+].map(hydratePoomsaeForm);
 
-export const DAN_FORMS: PoomsaeForm[] = RAW_DAN_FORMS.map(localizePoomsaeForm);
+export const DAN_FORMS: PoomsaeForm[] = RAW_DAN_FORMS.map(hydratePoomsaeForm);
 
 export const POOMSAE_LIST: PoomsaeForm[] = [...TAEGEUK_FORMS, ...DAN_FORMS];
 

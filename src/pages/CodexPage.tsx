@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
-  CheckCircle2,
   Compass,
+  Film,
   Filter,
+  Play,
   Scale,
   Search,
   Sparkles,
@@ -35,14 +36,21 @@ import {
   POOMSAE_DEDUCTION_GUIDE,
   REFEREE_COMMANDS,
 } from '../data/kyorugiRules';
+import { getTechniqueVideoRef } from '../data/kukkiwonVideos';
 import { POOMSAE_LIST } from '../data/poomsae';
 import { BELT_VISUALS, useDojangStore } from '../store/useDojangStore';
 import { useI18n } from '../i18n';
 import { soundEngine } from '../audio/soundEngine';
+import { bakeTechniqueThumbnails3D } from '../engine/humanoid3d';
 import { KoreanTerm } from '../components/common/KoreanTerm';
+import { KukkiwonVideoEmbed } from '../components/common/KukkiwonVideoEmbed';
 import { BeltVisual } from '../components/simsa/BeltVisual';
-import { TechniqueDiagram } from '../components/codex/TechniqueDiagram';
-import { TechniqueDossierModal } from '../components/codex/TechniqueDossierModal';
+import { TechniqueCard3DThumb } from '../components/codex/TechniqueCard3DThumb';
+import { TechniqueVideo3DPlayer } from '../components/codex/TechniqueVideo3DPlayer';
+import {
+  TechniqueDossierModal,
+  type CombatStudioSubject,
+} from '../components/codex/TechniqueDossierModal';
 import { CombatCodexPanel } from '../components/codex/CombatCodexPanel';
 import { PalgwaeWheel } from '../components/codex/PalgwaeWheel';
 import { WtRulebookReference } from '../components/codex/WtRulebookReference';
@@ -58,6 +66,15 @@ const VALID_TABS: CodexTab[] = [
   'philosophy',
   'rulebook',
   'blitz',
+];
+
+const FEATURED_STAGE_IDS = [
+  'dollyeo-chagi',
+  'ap-kubi',
+  'arae-makgi',
+  'momtong-jireugi',
+  'yeop-chagi',
+  'dwit-chagi',
 ];
 
 function resolveInitialTab(tab?: string): CodexTab {
@@ -87,6 +104,13 @@ export function CodexPage({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedTechnique, setSelectedTechnique] =
     useState<TechniqueCodexEntry | null>(null);
+  const [selectedCombat, setSelectedCombat] =
+    useState<CombatStudioSubject | null>(null);
+  const [featuredTechId, setFeaturedTechId] = useState<string>(
+    FEATURED_STAGE_IDS[0]
+  );
+  const [featuredPhase, setFeaturedPhase] = useState<number>(0);
+  const [bakedThumbs, setBakedThumbs] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (initialTab) {
@@ -99,13 +123,53 @@ export function CodexPage({
     const found = TECHNIQUES.find((item) => item.id === initialTechniqueId);
     if (found) {
       setActiveTab('encyclopedia');
+      setSelectedCombat(null);
       setSelectedTechnique(found);
     }
   }, [initialTechniqueId]);
 
+  // Single shared offscreen WebGL context batch-bakes all 41 3D studio technique previews smoothly
+  useEffect(() => {
+    let cancelled = false;
+    const reqs = TECHNIQUES.map((tech) => {
+      const belt = BELT_VISUALS[tech.beltLevel] ?? BELT_VISUALS['10-geup'];
+      return {
+        id: tech.id,
+        mode: 'poomsae' as const,
+        beltPrimary: belt.primaryColor,
+        beltSecondary: belt.secondaryColor,
+        beltStripe: belt.stripeColor,
+        danBars: belt.danBars,
+        collarStyle: belt.dobokCollar,
+      };
+    });
+
+    bakeTechniqueThumbnails3D(reqs).then((result) => {
+      if (!cancelled) setBakedThumbs(result);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const masteredSet = useMemo(
     () => new Set(state.masteredTechniqueIds),
     [state.masteredTechniqueIds]
+  );
+
+  const featuredTech = useMemo(
+    () =>
+      TECHNIQUES.find((item) => item.id === featuredTechId) ?? TECHNIQUES[0],
+    [featuredTechId]
+  );
+
+  const featuredShowcaseItems = useMemo(
+    () =>
+      FEATURED_STAGE_IDS.map((id) =>
+        TECHNIQUES.find((item) => item.id === id)
+      ).filter((item): item is TechniqueCodexEntry => Boolean(item)),
+    []
   );
 
   const filteredTechniques = useMemo(() => {
@@ -173,6 +237,8 @@ export function CodexPage({
       ? Math.round((state.masteredTechniqueIds.length / TECHNIQUES.length) * 100)
       : 0;
 
+  const isStudioModalOpen = Boolean(selectedTechnique || selectedCombat);
+
   const tabs: {
     id: CodexTab;
     label: string;
@@ -182,7 +248,7 @@ export function CodexPage({
     {
       id: 'encyclopedia',
       label: t('codex.tabEncyclopedia'),
-      ko: '기술 도감',
+      ko: '3D 기술 도감',
       icon: <BookOpen className="h-4 w-4" />,
     },
     {
@@ -224,9 +290,9 @@ export function CodexPage({
                 <Sparkles className="h-3.5 w-3.5" />
                 <span>
                   {pick({
-                    zh: '国技院技术规范与韩语道馆百科',
-                    en: 'Kukkiwon Technical Reference & Korean Academy',
-                    ko: '국기원 공인 기술 도감 및 철학 아카이브',
+                    zh: '国技院 3D 动作视频与官方原片对照百科',
+                    en: '3D Motion Video Codex & Official Kukkiwon Reference',
+                    ko: '국기원 3D 동작 시범 & 공식 영상 비교 도감',
                   })}
                 </span>
               </div>
@@ -238,9 +304,9 @@ export function CodexPage({
             </h1>
             <p className="mt-1.5 max-w-2xl text-sm text-hanji-muted">
               {pick({
-                zh: '研习全部步型、格挡、拳法、腿法生物力学蓝图、9大实战步法与考级腿法连招，探索太极八卦哲学与 WT 竞赛规则；点击任意韩语徽章即时听取标准发音。',
-                en: 'Explore biomechanical blueprints across stances, blocks, strikes, kicks, 9 tactical footworks & belt kick combos, meditate on the Palgwae Trigrams, review WT rules, and click any Korean term to hear pronunciation.',
-                ko: '서기·막기·지르기·치기·차기 생체역학 도면과 9종 스텝·3단 막기·승급 콤보, 태극 팔괘 철학 및 WT 규정을 클릭 발음으로 익히세요.',
+                zh: '告别静态平面图！全部 41 项基本技术与 9 大步法/3区格挡/14套腿法连招均配备实时 3D 骨骼慢动作示范视频与国技院官方教学原片同步对照，点击任意韩语徽章即时朗读发音。',
+                en: 'Every technique across all 41 basic arts plus 9 footworks, 3-zone blocks & 14 combos features live 360° 3D slow-motion demonstration videos paired side-by-side with official Kukkiwon instructional videos.',
+                ko: '41개 기본 기술과 9종 스텝·3구역 막기·14개 콤보를 360° 3D 슬로우 모션 시범 영상과 국기원 공식 교본 영상으로 나란히 비교하며 익히세요.',
               })}
             </p>
           </div>
@@ -290,7 +356,7 @@ export function CodexPage({
                   soundEngine.playUiClick();
                   setActiveTab(tab.id);
                 }}
-                className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-bold transition sm:text-sm ${
+                className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-bold transition sm:text-sm cursor-pointer ${
                   active
                     ? 'border-gold bg-gold/15 text-gold-bright shadow-[0_0_20px_-8px_rgba(240,185,58,0.55)]'
                     : 'border-white/10 bg-dojang-deep/75 text-hanji-muted hover:border-white/25 hover:text-hanji'
@@ -309,13 +375,107 @@ export function CodexPage({
         </nav>
       </header>
 
-      {/* TAB 1: VISUAL TECHNIQUE ENCYCLOPEDIA */}
+      {/* TAB 1: 3D VIDEO TECHNIQUE ENCYCLOPEDIA */}
       {activeTab === 'encyclopedia' && (
-        <section className="space-y-5">
+        <section className="space-y-6">
+          {/* FEATURED 3D MOTION STAGE + LIVE KUKKIWON COMPARISON */}
+          {featuredTech && (
+            <div className="hud-card relative overflow-hidden rounded-2xl border border-gold/25 p-5 sm:p-6">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-gold">
+                    <Film className="h-4 w-4" />
+                    <span>{t('codex3d.featuredTitle')}</span>
+                  </div>
+                  <p className="mt-0.5 text-xs text-hanji-muted">
+                    {t('codex3d.featuredSub')}
+                  </p>
+                </div>
+
+                {/* Quick Switch Showcase Pills */}
+                <div className="flex flex-wrap gap-1.5">
+                  {featuredShowcaseItems.map((item) => {
+                    const active = item.id === featuredTech.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playUiClick();
+                          setFeaturedTechId(item.id);
+                        }}
+                        className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
+                          active
+                            ? 'border-gold bg-gold/20 text-gold-bright'
+                            : 'border-white/10 bg-dojang-deep text-hanji-muted hover:border-white/25 hover:text-hanji'
+                        }`}
+                      >
+                        {pick({
+                          zh: item.chinese,
+                          en: item.english,
+                          ko: item.hangul,
+                        })}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid gap-5 lg:grid-cols-12">
+                {/* Left: Live 3D Player (yields WebGL cleanly while full modal is open) */}
+                <div className="lg:col-span-7">
+                  {!isStudioModalOpen ? (
+                    <TechniqueVideo3DPlayer
+                      techniqueId={featuredTech.id}
+                      beltLevel={featuredTech.beltLevel}
+                      category={featuredTech.category}
+                      targetZone={featuredTech.targetZone}
+                      kyorugiPoints={featuredTech.kyorugiPoints}
+                      onPhaseChange={setFeaturedPhase}
+                      compact
+                    />
+                  ) : (
+                    <TechniqueCard3DThumb
+                      id={featuredTech.id}
+                      mode="poomsae"
+                      beltLevel={featuredTech.beltLevel}
+                      prebakedUrl={bakedThumbs[featuredTech.id]}
+                    />
+                  )}
+                </div>
+
+                {/* Right: Official Kukkiwon Video Reference Synchronized to 3D Stage */}
+                <div className="flex flex-col justify-between gap-3 lg:col-span-5">
+                  <KukkiwonVideoEmbed
+                    video={
+                      featuredTech.kukkiwonVideo ??
+                      getTechniqueVideoRef(featuredTech.id)
+                    }
+                    activeRatio={featuredPhase}
+                    compact
+                    className="flex-1"
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playUiClick();
+                      setSelectedCombat(null);
+                      setSelectedTechnique(featuredTech);
+                    }}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-gold via-[#F5C754] to-[#E2A523] px-4 py-2.5 text-xs font-black uppercase tracking-wider text-obsidian shadow-lg transition hover:brightness-110 cursor-pointer"
+                  >
+                    <Play className="h-3.5 w-3.5 fill-current" />
+                    <span>{t('codex3d.openComparison')}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Search & Multi-Axis Filter Toolbar */}
           <div className="hud-card rounded-2xl p-4 sm:p-5">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-              {/* Search Box */}
               <div className="relative flex-1">
                 <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-hanji-muted" />
                 <input
@@ -332,7 +492,6 @@ export function CodexPage({
                 />
               </div>
 
-              {/* Belt Tier & Mastery Filter Pills */}
               <div className="flex flex-wrap items-center gap-2">
                 <div className="inline-flex items-center rounded-xl border border-white/10 bg-dojang-deep p-1 text-xs">
                   {(
@@ -349,7 +508,7 @@ export function CodexPage({
                         soundEngine.playUiClick();
                         setBeltTier(tier.id);
                       }}
-                      className={`rounded-lg px-2.5 py-1 font-bold transition ${
+                      className={`rounded-lg px-2.5 py-1 font-bold transition cursor-pointer ${
                         beltTier === tier.id
                           ? 'bg-chung text-white'
                           : 'text-hanji-muted hover:text-hanji'
@@ -375,7 +534,7 @@ export function CodexPage({
                         soundEngine.playUiClick();
                         setMasteryFilter(mf.id);
                       }}
-                      className={`rounded-lg px-2.5 py-1 font-bold transition ${
+                      className={`rounded-lg px-2.5 py-1 font-bold transition cursor-pointer ${
                         masteryFilter === mf.id
                           ? 'bg-jade/20 text-jade'
                           : 'text-hanji-muted hover:text-hanji'
@@ -388,7 +547,6 @@ export function CodexPage({
               </div>
             </div>
 
-            {/* Category Filter Chips */}
             <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/10 pt-4">
               <span className="mr-1 inline-flex items-center gap-1 text-xs font-semibold text-hanji-muted">
                 <Filter className="h-3.5 w-3.5" />
@@ -400,7 +558,7 @@ export function CodexPage({
                   soundEngine.playUiClick();
                   setSelectedCategory('all');
                 }}
-                className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
+                className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
                   selectedCategory === 'all'
                     ? 'border-gold bg-gold/15 text-gold-bright'
                     : 'border-white/10 bg-dojang-deep text-hanji-muted hover:text-hanji'
@@ -424,7 +582,7 @@ export function CodexPage({
                       soundEngine.playUiClick();
                       setSelectedCategory(cat.id);
                     }}
-                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
                       active
                         ? 'border-gold bg-gold/15 text-gold-bright'
                         : 'border-white/10 bg-dojang-deep text-hanji-muted hover:border-white/25 hover:text-hanji'
@@ -441,13 +599,12 @@ export function CodexPage({
             </div>
           </div>
 
-          {/* Results Count */}
           <div className="flex items-center justify-between px-1 text-xs text-hanji-muted">
             <span>
               {pick({
-                zh: `共显示 ${filteredTechniques.length} 项国技院标准技术`,
-                en: `Showing ${filteredTechniques.length} Kukkiwon techniques`,
-                ko: `총 ${filteredTechniques.length}개 국기원 기술 표시 중`,
+                zh: `共显示 ${filteredTechniques.length} 项国技院 3D 视频示范技术`,
+                en: `Showing ${filteredTechniques.length} 3D Kukkiwon motion techniques`,
+                ko: `총 ${filteredTechniques.length}개 3D 국기원 기술 표시 중`,
               })}
             </span>
             {(searchQuery ||
@@ -469,7 +626,7 @@ export function CodexPage({
             )}
           </div>
 
-          {/* AAA Technique Blueprint Cards Grid */}
+          {/* AAA 3D STUDIO TECHNIQUE CARDS GRID */}
           {filteredTechniques.length === 0 ? (
             <div className="hud-card rounded-2xl p-10 text-center">
               <p className="font-display-regal text-lg font-bold text-hanji">
@@ -515,12 +672,14 @@ export function CodexPage({
                     key={tech.id}
                     onClick={() => {
                       soundEngine.playUiClick();
+                      setSelectedCombat(null);
                       setSelectedTechnique(tech);
                     }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
                         soundEngine.playUiClick();
+                        setSelectedCombat(null);
                         setSelectedTechnique(tech);
                       }
                     }}
@@ -530,22 +689,15 @@ export function CodexPage({
                       isMastered ? 'border-jade/35' : ''
                     }`}
                   >
-                    <div className="relative">
-                      <TechniqueDiagram
-                        id={tech.id}
-                        category={tech.category}
-                        targetZone={tech.targetZone}
-                        romanization={tech.romanization}
-                        kyorugiPoints={tech.kyorugiPoints}
-                        size="card"
-                      />
-                      {isMastered && (
-                        <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full border border-jade/50 bg-[#090C12]/85 px-2 py-0.5 text-[10px] font-bold text-jade backdrop-blur">
-                          <CheckCircle2 className="h-3 w-3" />
-                          {t('common.mastered')}
-                        </span>
-                      )}
-                    </div>
+                    {/* Studio-Lit 3/4-Angle 3D Athlete Portrait Preview */}
+                    <TechniqueCard3DThumb
+                      id={tech.id}
+                      mode="poomsae"
+                      beltLevel={tech.beltLevel}
+                      kyorugiPoints={tech.kyorugiPoints}
+                      isMastered={isMastered}
+                      prebakedUrl={bakedThumbs[tech.id]}
+                    />
 
                     <div className="mt-3.5 flex flex-1 flex-col justify-between">
                       <div>
@@ -582,7 +734,11 @@ export function CodexPage({
                           </span>
                         </div>
                         <span className="text-[11px] font-bold text-chung-bright group-hover:text-gold-bright">
-                          {pick({ zh: '技术档案 →', en: 'Open Dossier →', ko: '상세 도감 →' })}
+                          {pick({
+                            zh: '3D对照学习 →',
+                            en: '3D + Kukkiwon →',
+                            ko: '3D 비교 학습 →',
+                          })}
                         </span>
                       </div>
                     </div>
@@ -604,6 +760,10 @@ export function CodexPage({
           onTrainDrills={(beltId) =>
             onNavigate('kyorugi', { tab: 'drills', beltId })
           }
+          onOpenStudio={(subject) => {
+            setSelectedTechnique(null);
+            setSelectedCombat(subject);
+          }}
         />
       )}
 
@@ -641,16 +801,23 @@ export function CodexPage({
         />
       )}
 
-      {/* MASTER TECHNICAL DOSSIER MODAL */}
+      {/* DUAL-PANE 3D MOTION VIDEO + OFFICIAL KUKKIWON COMPARISON STUDIO MODAL */}
       <TechniqueDossierModal
         technique={selectedTechnique}
+        combatSubject={selectedCombat}
         featuredForms={featuredFormsForSelected}
         isMastered={
           selectedTechnique ? masteredSet.has(selectedTechnique.id) : false
         }
         onMarkMastered={markTechniqueMastered}
-        onClose={() => setSelectedTechnique(null)}
+        onClose={() => {
+          setSelectedTechnique(null);
+          setSelectedCombat(null);
+        }}
         onTrainPoomsae={(formId) => onNavigate('poomsae', { formId })}
+        onTrainDrills={(beltId) =>
+          onNavigate('kyorugi', { tab: 'drills', beltId })
+        }
       />
     </div>
   );

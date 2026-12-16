@@ -4,6 +4,7 @@ import type {
   TechniqueCategoryMeta,
   TechniqueCodexEntry,
 } from '../types/taekwondo';
+import { getTechniqueVideoRef } from './kukkiwonVideos';
 
 export const TECHNIQUE_CATEGORIES: TechniqueCategoryMeta[] = [
   {
@@ -73,7 +74,7 @@ export const TECHNIQUE_CATEGORIES: TechniqueCategoryMeta[] = [
   },
 ];
 
-export const TECHNIQUES: TechniqueCodexEntry[] = [
+const RAW_TECHNIQUES: TechniqueCodexEntry[] = [
   /* ------------------------------------------------------------------------ */
   /*  SEOGI (STANCES) — 10 ENTRIES                                            */
   /* ------------------------------------------------------------------------ */
@@ -1609,6 +1610,11 @@ export const TECHNIQUES: TechniqueCodexEntry[] = [
       '태극 8장의 백미이자 검은띠 승단 자격을 증명하는 고난도 공중 2연속 앞차기입니다.',
   },
 ];
+
+export const TECHNIQUES: TechniqueCodexEntry[] = RAW_TECHNIQUES.map((entry) => ({
+  ...entry,
+  kukkiwonVideo: getTechniqueVideoRef(entry.id),
+}));
 
 /* -------------------------------------------------------------------------- */
 /*  PALGWAE — THE 8 TRIGRAMS OF TAEGEUK POOMSAE (TRILINGUAL ZH/EN/KO)         */

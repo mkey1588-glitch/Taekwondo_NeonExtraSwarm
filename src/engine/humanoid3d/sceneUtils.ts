@@ -177,6 +177,13 @@ export const CAMERA_PRESETS: Record<CameraPreset, CameraPresetSpec> = {
     target: [0, 0.92, 0],
     fov: 38,
   },
+  'back-angle': {
+    azimuth: Math.PI - 0.32,
+    polar: 1.24,
+    distance: 3.35,
+    target: [0, 0.96, 0],
+    fov: 42,
+  },
   'top-down': {
     azimuth: 0.02,
     polar: 0.22,

@@ -17,6 +17,33 @@ export interface LocalizedText {
 }
 
 /* -------------------------------------------------------------------------- */
+/*  v3.0 Official Kukkiwon Instructional Video & 4-Phase Reference Contracts  */
+/* -------------------------------------------------------------------------- */
+
+export type KukkiwonPhaseKey = 'chamber' | 'rotation' | 'impact' | 'rechamber';
+
+export interface KukkiwonPhaseBreakdown {
+  phaseKey: KukkiwonPhaseKey;
+  label: LocalizedText;
+  startRatio: number; // 0..1
+  endRatio: number; // 0..1
+  cue: LocalizedText;
+}
+
+export interface KukkiwonVideoRef {
+  videoId?: string;
+  youtubeUrl: string;
+  titleKo: string;
+  titleEn: string;
+  titleZh: string;
+  startSeconds?: number;
+  officialChannel: string;
+  verified: boolean;
+  referenceNote?: LocalizedText;
+  phases: KukkiwonPhaseBreakdown[];
+}
+
+/* -------------------------------------------------------------------------- */
 /*  Navigation & Page Shell                                                   */
 /* -------------------------------------------------------------------------- */
 
@@ -210,6 +237,7 @@ export interface PoomsaeForm {
   judgeFocusKo?: string[];
   isFullSequence: boolean;
   steps: PoomsaeStep[];
+  kukkiwonVideo?: KukkiwonVideoRef;
 }
 
 export interface PoomsaeDeduction {
@@ -292,6 +320,7 @@ export interface KyorugiPointRule {
   description: string;
   descriptionZh?: string;
   descriptionKo?: string;
+  kukkiwonVideo?: KukkiwonVideoRef;
 }
 
 export type GamJeomReason =
@@ -528,6 +557,7 @@ export interface FootworkDef {
   staminaCost: number;
   purpose: LocalizedText;
   tacticalTip: LocalizedText;
+  kukkiwonVideo?: KukkiwonVideoRef;
 }
 
 export interface FeintDef {
@@ -543,6 +573,7 @@ export interface FeintDef {
   counterBonusPct: number;
   purpose: LocalizedText;
   tacticalTip: LocalizedText;
+  kukkiwonVideo?: KukkiwonVideoRef;
 }
 
 export interface BlockDef {
@@ -557,6 +588,7 @@ export interface BlockDef {
   justBlockWindowMs: number;
   description: LocalizedText;
   biomechanics: LocalizedText;
+  kukkiwonVideo?: KukkiwonVideoRef;
 }
 
 export interface ComboDefinition {
@@ -572,6 +604,7 @@ export interface ComboDefinition {
   cancelWindowMs: number;
   tacticalGoal: LocalizedText;
   coachingCue: LocalizedText;
+  kukkiwonVideo?: KukkiwonVideoRef;
 }
 
 export type DrillPillar = 'footwork' | 'blocking' | 'combo';
@@ -599,6 +632,8 @@ export interface ReplayFighterSnapshot {
   z: number; // lateral meters (-4..+4)
   facing: 1 | -1;
   stanceSide: 'left' | 'right';
+  gaitPhase?: number;
+  moveDir?: number;
   stamina: number;
   action: string; // e.g. 'idle' | CombatMoveId | 'hitstun' | 'knockdown'
   actionPhase: number; // 0..1
@@ -713,6 +748,7 @@ export interface TechniqueCategoryMeta {
   description: string;
   descriptionZh?: string;
   descriptionKo?: string;
+  kukkiwonVideo?: KukkiwonVideoRef;
 }
 
 export interface TechniqueCodexEntry {
@@ -735,6 +771,7 @@ export interface TechniqueCodexEntry {
   description: string;
   descriptionZh?: string;
   descriptionKo?: string;
+  kukkiwonVideo?: KukkiwonVideoRef;
 }
 
 export interface PalgwaeTrigram {

@@ -77,6 +77,21 @@ export interface ActiveFootworkState {
   targetX: number;
   targetZ: number;
   lateralSign: 1 | -1;
+  /** True once stanceSide flipped mid-stride (for forward-step / back-step / switch-hop) */
+  hasFlippedStance: boolean;
+  /** Number of foot-plant dust/audio impacts already triggered (1 for single, 2 for 2× slide) */
+  plantCount: number;
+  /** Sub-beat index for 2× double slides (0 = beat 1, 1 = beat 2) */
+  subBeat: 0 | 1;
+  /** Optional orbital arc parameters around opponent for curved diagonal angle cuts */
+  orbital?: {
+    pivotX: number;
+    pivotZ: number;
+    startRadius: number;
+    endRadius: number;
+    startAngle: number;
+    endAngle: number;
+  };
 }
 
 export interface ActiveFeintState {
@@ -143,6 +158,10 @@ export interface FighterState {
   hitFlashTimer: number;
   hitFlashZone: TargetZone | null;
   bouncePhase: number;
+  /** Continuous Taekwondo step-and-gather walking gait phase (cycles) */
+  gaitPhase: number;
+  /** Normalized movement intent relative to facing (+1 advancing, -1 retreating, 0 idle) */
+  moveDir: -1 | 0 | 1;
   beltColor: string;
   beltStripeColor?: string;
   danBars?: number;
@@ -310,10 +329,21 @@ export interface CombatAudioEvent {
     | 'switch-hop'
     | 'feint-whoosh'
     | 'block-parry'
-    | 'combo-chain';
+    | 'combo-chain'
+    | 'foot-plant'
+    | 'dobok-snap';
   points?: number;
+  intensity?: number;
   blockZone?: BlockZone;
   perfectBlock?: boolean;
   comboStep?: number;
   speakKorean?: string;
+}
+
+export interface FootPlantEvent {
+  id: number;
+  corner: CombatCorner;
+  x: number;
+  z: number;
+  intensity: number;
 }

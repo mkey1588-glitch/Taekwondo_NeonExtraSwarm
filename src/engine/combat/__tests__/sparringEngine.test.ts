@@ -3,6 +3,7 @@ import {
   buildMatchReplayRecording,
   buildOnDemandIvrIncident,
   createSparringSimulation,
+  evaluateFootworkImpulse,
   getActiveRound,
   stepSparringSimulation,
   WT_RULES_BRIDGE,
@@ -107,7 +108,7 @@ describe('Olympic Kyorugi v2.0 3D Combat Engine', () => {
     expect(sim.chung.x).toBeGreaterThan(startX + 0.35);
     expect(Math.abs(sim.chung.z - startZ)).toBeGreaterThan(0.5);
 
-    // 2. Switch-Stance Hop flips stanceSide ('left' -> 'right')
+    // 2. Switch-Stance Hop flips stanceSide mid-air (NOT on frame 0!)
     const prevStance = sim.chung.stanceSide;
     stepSparringSimulation(
       sim,
@@ -115,7 +116,92 @@ describe('Olympic Kyorugi v2.0 3D Combat Engine', () => {
       0.016,
       WT_RULES_BRIDGE
     );
-    expect(sim.chung.stanceSide).not.toBe(prevStance);
+    expect(sim.chung.stanceSide).toBe(prevStance); // Still coiling on frame 0!
+    for (let i = 0; i < 16; i++) {
+      stepSparringSimulation(sim, NEUTRAL_INPUT, 0.016, WT_RULES_BRIDGE);
+    }
+    expect(sim.chung.stanceSide).not.toBe(prevStance); // Flipped cleanly mid-air!
+  });
+
+  it('enforces non-sliding impulse curves, 2-beat double slides, orbital diagonals, and rhythmic walking gait', () => {
+    // 1. Single slide: minimal load during 0..0.16, airborne burst 0.16..0.74, ZERO slide 0.74..1.0
+    const load1 = evaluateFootworkImpulse('forward-slide-1', 0.1);
+    const mid1 = evaluateFootworkImpulse('forward-slide-1', 0.45);
+    const plantA = evaluateFootworkImpulse('forward-slide-1', 0.76);
+    const plantB = evaluateFootworkImpulse('forward-slide-1', 0.96);
+    expect(load1.displacementRatio).toBeLessThan(0.05);
+    expect(load1.isAirborne).toBe(false);
+    expect(mid1.isAirborne).toBe(true);
+    expect(mid1.displacementRatio).toBeGreaterThan(0.4);
+    expect(plantA.displacementRatio).toBe(1.0);
+    expect(plantB.displacementRatio).toBe(1.0); // Zero sliding after landing!
+
+    // 2. Double slide: two distinct beats with a zero-slide micro-plant pause between them
+    const microPlantStart = evaluateFootworkImpulse('forward-slide-2', 0.45);
+    const microPlantEnd = evaluateFootworkImpulse('forward-slide-2', 0.54);
+    const beat2Mid = evaluateFootworkImpulse('forward-slide-2', 0.72);
+    expect(microPlantStart.displacementRatio).toBeCloseTo(0.49, 4);
+    expect(microPlantEnd.displacementRatio).toBeCloseTo(0.49, 4); // Zero sliding during micro-plant!
+    expect(microPlantStart.isAirborne).toBe(false);
+    expect(beat2Mid.subBeat).toBe(1);
+    expect(beat2Mid.isAirborne).toBe(true);
+
+    // 3. Live 2× Double Slide triggers 2 distinct foot-plant events & audio cues
+    const sim = createSparringSimulation({
+      mode: 'match',
+      aiArchetypeId: 'novice',
+      weightClassId: 'm-68',
+      roundDurationSec: 60,
+      pssThresholds: { body: 58, head: 42 },
+      playerBeltColor: '#111622',
+      rules: WT_RULES_BRIDGE,
+    });
+    sim.kalYeoFreezeTimer = 0;
+    sim.pendingAudio = [];
+    stepSparringSimulation(
+      sim,
+      { ...NEUTRAL_INPUT, queuedFootwork: 'forward-slide-2' },
+      0.016,
+      WT_RULES_BRIDGE
+    );
+    let footPlantCount = 0;
+    for (let i = 0; i < 34; i++) {
+      stepSparringSimulation(sim, NEUTRAL_INPUT, 0.016, WT_RULES_BRIDGE);
+      const plants = sim.pendingAudio.filter((a) => a.kind === 'foot-plant');
+      footPlantCount += plants.length;
+      sim.pendingAudio = [];
+    }
+    expect(footPlantCount).toBeGreaterThanOrEqual(2);
+
+    // 4. Continuous walking advances gaitPhase, sets moveDir, and records gaitPhase in ReplayFrame3D
+    // Reset to wide open octagon spacing so AI cannot clinch/hitstun Chung mid-walk (100% deterministic!)
+    sim.chung.x = -2.4;
+    sim.chung.z = 0;
+    sim.chung.action = null;
+    sim.chung.footwork = null;
+    sim.chung.hitstun = 0;
+    sim.chung.knockdown = 0;
+    sim.hong.x = 2.4;
+    sim.hong.z = 0;
+    sim.hong.action = null;
+    sim.hong.footwork = null;
+    sim.hitStopTimer = 0;
+    sim.kalYeoFreezeTimer = 0;
+
+    const startGait = sim.chung.gaitPhase;
+    for (let i = 0; i < 20; i++) {
+      stepSparringSimulation(
+        sim,
+        { ...NEUTRAL_INPUT, moveRight: true },
+        0.02,
+        WT_RULES_BRIDGE
+      );
+    }
+    expect(sim.chung.gaitPhase).toBeGreaterThan(startGait + 0.5);
+    expect(sim.chung.moveDir).toBe(1);
+    const latestFrame = sim.replayFrames[sim.replayFrames.length - 1];
+    expect(latestFrame?.chung.gaitPhase).toBeGreaterThan(0);
+    expect(latestFrame?.chung.moveDir).toBe(1);
   });
 
   it('chains Feint -> Cancelable Kick Combo with Timing Counter bonus and scores via WT_RULES_BRIDGE', () => {

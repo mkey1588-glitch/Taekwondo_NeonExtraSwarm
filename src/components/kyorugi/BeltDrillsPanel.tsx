@@ -9,18 +9,27 @@ import {
   Sparkles,
   Star,
   Swords,
+  Video,
 } from 'lucide-react';
 import type {
   BeltDrillDefinition,
   BeltRankId,
+  BlockMoveId,
   CombatMoveId,
   DrillPillar,
+  FeintId,
+  FootworkId,
+  KukkiwonVideoRef,
 } from '../../types/taekwondo';
 import {
   BELT_DRILLS,
   COMBO_CATALOG,
   COMBAT_MOVE_LABELS,
+  getBlockById,
+  getFeintById,
+  getFootworkById,
 } from '../../data/combatCurriculum';
+import { KukkiwonVideoEmbed } from '../common/KukkiwonVideoEmbed';
 import {
   BELT_VISUALS,
   GEUP_BELT_IDS,
@@ -71,6 +80,7 @@ export function BeltDrillsPanel({
     'all'
   );
   const [selectedPillar, setSelectedPillar] = useState<DrillPillar | 'all'>('all');
+  const [showKukkiwonRef, setShowKukkiwonRef] = useState(false);
 
   const filteredDrills = useMemo(() => {
     return BELT_DRILLS.filter((d) => {
@@ -91,6 +101,19 @@ export function BeltDrillsPanel({
         : null,
     [activeDrill.comboId]
   );
+
+  const drillVideoRef = useMemo<KukkiwonVideoRef | null>(() => {
+    if (linkedCombo?.kukkiwonVideo) return linkedCombo.kukkiwonVideo;
+    for (const mv of activeDrill.requiredMoves) {
+      const fw = getFootworkById(mv as FootworkId);
+      if (fw?.kukkiwonVideo) return fw.kukkiwonVideo;
+      const fe = getFeintById(mv as FeintId);
+      if (fe?.kukkiwonVideo) return fe.kukkiwonVideo;
+      const bk = getBlockById(mv as BlockMoveId);
+      if (bk?.kukkiwonVideo) return bk.kukkiwonVideo;
+    }
+    return null;
+  }, [linkedCombo, activeDrill.requiredMoves]);
 
   const activeSequence: CombatMoveId[] = linkedCombo
     ? linkedCombo.sequence
@@ -172,6 +195,21 @@ export function BeltDrillsPanel({
                   ? '3D 动作示范'
                   : '3D Demo'}
             </button>
+
+            {drillVideoRef && (
+              <button
+                type="button"
+                onClick={() => setShowKukkiwonRef((v) => !v)}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
+                  showKukkiwonRef
+                    ? 'border-[#F0B93A] bg-[#F0B93A]/20 text-[#FFD466]'
+                    : 'border-white/15 bg-white/5 text-[#F5F2EB] hover:border-[#F0B93A]/50'
+                }`}
+              >
+                <Video className="h-3.5 w-3.5 text-[#F0B93A]" />
+                {locale === 'zh' ? '国技院原片对照' : locale === 'ko' ? '국기원 참고' : 'Kukkiwon Ref'}
+              </button>
+            )}
 
             <button
               type="button"
@@ -264,6 +302,20 @@ export function BeltDrillsPanel({
             }`}
           >
             {lastFeedback.text}
+          </div>
+        )}
+
+        {showKukkiwonRef && drillVideoRef && (
+          <div className="mt-3 border-t border-white/10 pt-3">
+            <KukkiwonVideoEmbed
+              video={drillVideoRef}
+              activeRatio={
+                activeSequence.length > 0
+                  ? Math.min(0.95, (drillStepIndex + 0.5) / activeSequence.length)
+                  : 0.5
+              }
+              compact
+            />
           </div>
         )}
       </div>

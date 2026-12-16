@@ -11,12 +11,13 @@ import type {
   FootworkId,
   LocalizedText,
 } from '../types/taekwondo';
+import { createComboVideoRef, getCombatMoveVideoRef } from './kukkiwonVideos';
 
 /* -------------------------------------------------------------------------- */
 /*  9 TAEKWONDO OLYMPIC FOOTWORK MOVES (태권도 9대 실전 스텝)                   */
 /* -------------------------------------------------------------------------- */
 
-export const FOOTWORK_MOVES: FootworkDef[] = [
+const RAW_FOOTWORK_MOVES: FootworkDef[] = [
   {
     id: 'forward-slide-1',
     name: {
@@ -253,11 +254,16 @@ export const FOOTWORK_MOVES: FootworkDef[] = [
   },
 ];
 
+export const FOOTWORK_MOVES: FootworkDef[] = RAW_FOOTWORK_MOVES.map((move) => ({
+  ...move,
+  kukkiwonVideo: getCombatMoveVideoRef(move.id),
+}));
+
 /* -------------------------------------------------------------------------- */
 /*  3 RHYTHM & FEINT MOVES (리듬 바운싱 및 페인트 동작)                         */
 /* -------------------------------------------------------------------------- */
 
-export const FEINT_MOVES: FeintDef[] = [
+const RAW_FEINT_MOVES: FeintDef[] = [
   {
     id: 'bounce-feint',
     name: {
@@ -338,11 +344,16 @@ export const FEINT_MOVES: FeintDef[] = [
   },
 ];
 
+export const FEINT_MOVES: FeintDef[] = RAW_FEINT_MOVES.map((feint) => ({
+  ...feint,
+  kukkiwonVideo: getCombatMoveVideoRef(feint.id),
+}));
+
 /* -------------------------------------------------------------------------- */
 /*  3-ZONE ACTIVE BLOCKING SYSTEM (상·중·하 3구역 방어 체계)                     */
 /* -------------------------------------------------------------------------- */
 
-export const BLOCK_MOVES: BlockDef[] = [
+const RAW_BLOCK_MOVES: BlockDef[] = [
   {
     id: 'block-high',
     zone: 'high',
@@ -420,11 +431,16 @@ export const BLOCK_MOVES: BlockDef[] = [
   },
 ];
 
+export const BLOCK_MOVES: BlockDef[] = RAW_BLOCK_MOVES.map((block) => ({
+  ...block,
+  kukkiwonVideo: getCombatMoveVideoRef(block.id),
+}));
+
 /* -------------------------------------------------------------------------- */
 /*  14 BELT-EXAM KICK COMBINATIONS (白带10级 -> 黑带段位全阶段腿法组合)          */
 /* -------------------------------------------------------------------------- */
 
-export const COMBO_CATALOG: ComboDefinition[] = [
+const RAW_COMBO_CATALOG: ComboDefinition[] = [
   {
     id: 'combo-10g-slide-front',
     beltLevel: '10-geup',
@@ -796,6 +812,13 @@ export const COMBO_CATALOG: ComboDefinition[] = [
     },
   },
 ];
+
+export const COMBO_CATALOG: ComboDefinition[] = RAW_COMBO_CATALOG.map((combo) => ({
+  ...combo,
+  kukkiwonVideo:
+    getCombatMoveVideoRef(combo.id) ??
+    createComboVideoRef(combo.hangul, combo.name.en, combo.name.zh, combo.beltLevel),
+}));
 
 /* -------------------------------------------------------------------------- */
 /*  18 PROGRESSIVE BELT DRILLS (10TH GEUP WHITE -> 1ST GEUP -> DAN BLACK)     */

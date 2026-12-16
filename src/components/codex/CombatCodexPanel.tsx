@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Crosshair,
@@ -20,8 +20,11 @@ import type {
 import { BELT_ORDER, BELT_VISUALS } from '../../store/useDojangStore';
 import { useI18n } from '../../i18n';
 import { soundEngine } from '../../audio/soundEngine';
+import { bakeTechniqueThumbnails3D } from '../../engine/humanoid3d';
 import { KoreanTerm } from '../common/KoreanTerm';
 import { BeltVisual } from '../simsa/BeltVisual';
+import { TechniqueCard3DThumb } from './TechniqueCard3DThumb';
+import type { CombatStudioSubject } from './TechniqueDossierModal';
 
 export interface CombatCodexPanelProps {
   footworkMoves: FootworkDef[];
@@ -29,6 +32,7 @@ export interface CombatCodexPanelProps {
   blockMoves: BlockDef[];
   combos: ComboDefinition[];
   onTrainDrills: (beltId?: BeltRankId) => void;
+  onOpenStudio: (subject: CombatStudioSubject) => void;
 }
 
 type CombatSubSection = 'all' | 'footwork' | 'feints' | 'blocks' | 'combos';
@@ -54,16 +58,45 @@ export const CombatCodexPanel: React.FC<CombatCodexPanelProps> = ({
   blockMoves,
   combos,
   onTrainDrills,
+  onOpenStudio,
 }) => {
   const { locale, lt, pick, t } = useI18n();
   const [section, setSection] = useState<CombatSubSection>('all');
   const [comboTier, setComboTier] = useState<'all' | 'geup' | 'dan'>('all');
+  const [thumbs, setThumbs] = useState<Record<string, string>>({});
+
+  // Single-context batch bake of all combat 3D studio portraits
+  useEffect(() => {
+    let cancelled = false;
+    const reqs = [
+      ...footworkMoves.map((f) => ({ id: f.id, beltLevel: f.beltLevel })),
+      ...feintMoves.map((f) => ({ id: f.id, beltLevel: f.beltLevel })),
+      ...blockMoves.map((b) => ({ id: b.id, beltLevel: b.beltLevel })),
+      ...combos.map((c) => ({ id: c.id, beltLevel: c.beltLevel })),
+    ].map(({ id, beltLevel }) => {
+      const b = BELT_VISUALS[beltLevel] ?? BELT_VISUALS['1-dan'];
+      return {
+        id,
+        mode: 'kyorugi' as const,
+        beltPrimary: b.primaryColor,
+        beltSecondary: b.secondaryColor,
+        beltStripe: b.stripeColor,
+        danBars: b.danBars,
+        collarStyle: b.dobokCollar,
+      };
+    });
+
+    bakeTechniqueThumbnails3D(reqs).then((baked) => {
+      if (!cancelled) setThumbs(baked);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [footworkMoves, feintMoves, blockMoves, combos]);
 
   const moveLookup = useMemo(() => {
-    const map = new Map<
-      CombatMoveId,
-      { label: string; hangul: string }
-    >();
+    const map = new Map<CombatMoveId, { label: string; hangul: string }>();
     footworkMoves.forEach((f) =>
       map.set(f.id, { label: lt(f.name), hangul: f.hangul })
     );
@@ -102,7 +135,10 @@ export const CombatCodexPanel: React.FC<CombatCodexPanelProps> = ({
   };
 
   const distanceLabel = (zone: ComboDefinition['targetDistance']) => {
-    const map: Record<ComboDefinition['targetDistance'], { zh: string; en: string; ko: string }> = {
+    const map: Record<
+      ComboDefinition['targetDistance'],
+      { zh: string; en: string; ko: string }
+    > = {
       clinch: { zh: '贴身区', en: 'Clinch', ko: '클린치' },
       close: { zh: '近距区', en: 'Close Range', ko: '근거리' },
       mid: { zh: '中距黄金区', en: 'Mid Kick Zone', ko: '중거리' },
@@ -155,7 +191,7 @@ export const CombatCodexPanel: React.FC<CombatCodexPanelProps> = ({
                   soundEngine.playUiClick();
                   setSection(btn.id);
                 }}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
                   active
                     ? 'border-gold bg-gold/15 text-gold-bright'
                     : 'border-white/10 bg-dojang-deep text-hanji-muted hover:border-white/25 hover:text-hanji'
@@ -174,7 +210,7 @@ export const CombatCodexPanel: React.FC<CombatCodexPanelProps> = ({
             soundEngine.playClapper();
             onTrainDrills();
           }}
-          className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-gold via-[#F5C754] to-[#E2A523] px-4 py-2.5 text-xs font-black uppercase tracking-wider text-obsidian shadow-[0_10px_24px_-8px_rgba(240,185,58,0.65)] transition hover:brightness-110"
+          className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-gold via-[#F5C754] to-[#E2A523] px-4 py-2.5 text-xs font-black uppercase tracking-wider text-obsidian shadow-[0_10px_24px_-8px_rgba(240,185,58,0.65)] transition hover:brightness-110 cursor-pointer"
         >
           <Play className="h-3.5 w-3.5 fill-current" />
           <span>{t('codex.trainInDrills')}</span>
@@ -190,9 +226,9 @@ export const CombatCodexPanel: React.FC<CombatCodexPanelProps> = ({
                 <Footprints className="h-4 w-4" />
                 <span>
                   {pick({
-                    zh: '距离与节奏控制 · 스텝',
-                    en: 'Distance & Angle Footwork · Step',
-                    ko: '거리·각도 조절 스텝 (9종)',
+                    zh: '距离与节奏控制 · 点击卡片打开 3D 示范与国技院对照',
+                    en: 'Distance & Angle Footwork · Click any card for 3D Video & Kukkiwon Ref',
+                    ko: '거리·각도 조절 스텝 · 카드 클릭 시 3D 시범 + 국기원 영상 비교',
                   })}
                 </span>
               </div>
@@ -211,12 +247,33 @@ export const CombatCodexPanel: React.FC<CombatCodexPanelProps> = ({
             {footworkMoves.map((fw) => {
               const belt = BELT_VISUALS[fw.beltLevel] ?? BELT_VISUALS['10-geup'];
               return (
-                <div
+                <article
                   key={fw.id}
-                  className="hud-card-hover flex flex-col justify-between rounded-xl border border-white/10 bg-dojang-deep/85 p-4"
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    onOpenStudio({ kind: 'footwork', item: fw });
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      soundEngine.playUiClick();
+                      onOpenStudio({ kind: 'footwork', item: fw });
+                    }
+                  }}
+                  role="button"
+                  tabIndex={0}
+                  className="hud-card-hover group flex cursor-pointer flex-col justify-between rounded-xl border border-white/10 bg-dojang-deep/85 p-4 focus:outline-none focus:ring-2 focus:ring-gold/60"
                 >
                   <div>
-                    <div className="flex items-start justify-between gap-2">
+                    <TechniqueCard3DThumb
+                      id={fw.id}
+                      mode="kyorugi"
+                      beltLevel={fw.beltLevel}
+                      prebakedUrl={thumbs[fw.id]}
+                      compact
+                    />
+
+                    <div className="mt-3 flex items-start justify-between gap-2">
                       <KoreanTerm
                         hangul={fw.hangul}
                         romanization={fw.romanization}
@@ -227,15 +284,14 @@ export const CombatCodexPanel: React.FC<CombatCodexPanelProps> = ({
                       </span>
                     </div>
 
-                    <h4 className="mt-2.5 text-base font-bold text-hanji">
+                    <h4 className="mt-2 text-base font-bold text-hanji group-hover:text-gold-bright">
                       {lt(fw.name)}
                     </h4>
-                    <p className="mt-1 text-xs leading-relaxed text-hanji-muted">
+                    <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-hanji-muted">
                       {lt(fw.purpose)}
                     </p>
 
-                    {/* Biomechanical telemetry chips */}
-                    <div className="mt-3 flex flex-wrap gap-1.5 font-score text-[10px]">
+                    <div className="mt-2.5 flex flex-wrap gap-1.5 font-score text-[10px]">
                       <span className="rounded-md border border-chung/35 bg-chung/10 px-2 py-0.5 text-chung-bright">
                         {fw.distanceDeltaM >= 0
                           ? `+${fw.distanceDeltaM.toFixed(2)}m`
@@ -250,10 +306,6 @@ export const CombatCodexPanel: React.FC<CombatCodexPanelProps> = ({
                         {fw.durationMs}ms
                       </span>
                     </div>
-
-                    <p className="mt-2.5 rounded-lg border border-white/5 bg-white/[0.02] px-2.5 py-2 text-[11px] leading-relaxed text-chung-bright/90">
-                      {lt(fw.tacticalTip)}
-                    </p>
                   </div>
 
                   <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/10 pt-3">
@@ -265,17 +317,18 @@ export const CombatCodexPanel: React.FC<CombatCodexPanelProps> = ({
                     </div>
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={(e) => {
+                        e.stopPropagation();
                         soundEngine.playClapper();
                         onTrainDrills(fw.beltLevel);
                       }}
-                      className="inline-flex items-center gap-1 text-[11px] font-bold text-gold hover:text-gold-bright"
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-gold hover:text-gold-bright cursor-pointer"
                     >
                       <span>{t('common.train')}</span>
                       <ArrowRight className="h-3 w-3" />
                     </button>
                   </div>
-                </div>
+                </article>
               );
             })}
           </div>
@@ -312,12 +365,33 @@ export const CombatCodexPanel: React.FC<CombatCodexPanelProps> = ({
             {feintMoves.map((feint) => {
               const belt = BELT_VISUALS[feint.beltLevel] ?? BELT_VISUALS['8-geup'];
               return (
-                <div
+                <article
                   key={feint.id}
-                  className="hud-card-hover flex flex-col justify-between rounded-xl border border-gold/25 bg-dojang-deep/85 p-5"
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    onOpenStudio({ kind: 'feint', item: feint });
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      soundEngine.playUiClick();
+                      onOpenStudio({ kind: 'feint', item: feint });
+                    }
+                  }}
+                  role="button"
+                  tabIndex={0}
+                  className="hud-card-hover group flex cursor-pointer flex-col justify-between rounded-xl border border-gold/25 bg-dojang-deep/85 p-4 focus:outline-none focus:ring-2 focus:ring-gold/60"
                 >
                   <div>
-                    <div className="flex items-start justify-between gap-2">
+                    <TechniqueCard3DThumb
+                      id={feint.id}
+                      mode="kyorugi"
+                      beltLevel={feint.beltLevel}
+                      prebakedUrl={thumbs[feint.id]}
+                      compact
+                    />
+
+                    <div className="mt-3 flex items-start justify-between gap-2">
                       <KoreanTerm
                         hangul={feint.hangul}
                         romanization={feint.romanization}
@@ -327,14 +401,14 @@ export const CombatCodexPanel: React.FC<CombatCodexPanelProps> = ({
                         {feint.hotkey}
                       </span>
                     </div>
-                    <h4 className="mt-3 text-base font-bold text-hanji">
+                    <h4 className="mt-2.5 text-base font-bold text-hanji group-hover:text-gold-bright">
                       {lt(feint.name)}
                     </h4>
-                    <p className="mt-1.5 text-xs leading-relaxed text-hanji-muted">
+                    <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-hanji-muted">
                       {lt(feint.purpose)}
                     </p>
 
-                    <div className="mt-3 flex flex-wrap gap-2 font-score text-[10px]">
+                    <div className="mt-2.5 flex flex-wrap gap-2 font-score text-[10px]">
                       <span className="rounded-md border border-jade/35 bg-jade/10 px-2 py-0.5 text-jade">
                         +{feint.counterBonusPct}% COUNTER
                       </span>
@@ -342,10 +416,6 @@ export const CombatCodexPanel: React.FC<CombatCodexPanelProps> = ({
                         WINDOW {feint.baitWindowMs}ms
                       </span>
                     </div>
-
-                    <p className="mt-3 text-[11px] leading-relaxed text-gold/90">
-                      {lt(feint.tacticalTip)}
-                    </p>
                   </div>
 
                   <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3">
@@ -357,17 +427,18 @@ export const CombatCodexPanel: React.FC<CombatCodexPanelProps> = ({
                     </div>
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={(e) => {
+                        e.stopPropagation();
                         soundEngine.playClapper();
                         onTrainDrills(feint.beltLevel);
                       }}
-                      className="inline-flex items-center gap-1 text-[11px] font-bold text-gold hover:text-gold-bright"
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-gold hover:text-gold-bright cursor-pointer"
                     >
                       <span>{t('common.train')}</span>
                       <ArrowRight className="h-3 w-3" />
                     </button>
                   </div>
-                </div>
+                </article>
               );
             })}
           </div>
@@ -409,13 +480,34 @@ export const CombatCodexPanel: React.FC<CombatCodexPanelProps> = ({
                     ? { color: '#1E6BFF', tag: pick({ zh: '中段护胸', en: 'MID · HOGU', ko: '중단 몸통' }) }
                     : { color: '#F0B93A', tag: pick({ zh: '下段防截踢', en: 'LOW · CUT', ko: '하단 아래' }) };
               return (
-                <div
+                <article
                   key={blk.id}
-                  className="hud-card-hover flex flex-col justify-between rounded-xl border bg-dojang-deep/85 p-5"
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    onOpenStudio({ kind: 'block', item: blk });
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      soundEngine.playUiClick();
+                      onOpenStudio({ kind: 'block', item: blk });
+                    }
+                  }}
+                  role="button"
+                  tabIndex={0}
+                  className="hud-card-hover group flex cursor-pointer flex-col justify-between rounded-xl border bg-dojang-deep/85 p-4 focus:outline-none focus:ring-2 focus:ring-gold/60"
                   style={{ borderColor: `${zoneAccent.color}44` }}
                 >
                   <div>
-                    <div className="flex items-center justify-between gap-2">
+                    <TechniqueCard3DThumb
+                      id={blk.id}
+                      mode="kyorugi"
+                      beltLevel={blk.beltLevel}
+                      prebakedUrl={thumbs[blk.id]}
+                      compact
+                    />
+
+                    <div className="mt-3 flex items-center justify-between gap-2">
                       <span
                         className="rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider"
                         style={{
@@ -430,8 +522,8 @@ export const CombatCodexPanel: React.FC<CombatCodexPanelProps> = ({
                       </span>
                     </div>
 
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
-                      <h4 className="text-base font-bold text-hanji">
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                      <h4 className="text-base font-bold text-hanji group-hover:text-gold-bright">
                         {lt(blk.name)}
                       </h4>
                       <KoreanTerm
@@ -441,32 +533,24 @@ export const CombatCodexPanel: React.FC<CombatCodexPanelProps> = ({
                       />
                     </div>
 
-                    <p className="mt-2 text-xs leading-relaxed text-hanji-muted">
+                    <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-hanji-muted">
                       {lt(blk.description)}
                     </p>
-                    <p className="mt-2 rounded-lg border border-white/5 bg-white/[0.02] p-2.5 text-[11px] leading-relaxed text-hanji/85">
-                      {lt(blk.biomechanics)}
-                    </p>
 
-                    <div className="mt-3">
-                      <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-hanji-muted">
-                        {pick({ zh: '克制来袭技术：', en: 'Negates Attacks:', ko: '방어 대상 공격:' })}
-                      </p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {blk.countersAttacks.map((atk) => {
-                          const meta = ATTACK_LABELS[atk];
-                          return (
-                            <span
-                              key={atk}
-                              className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-[11px] font-medium text-hanji"
-                            >
-                              {meta
-                                ? pick({ zh: meta.zh, en: meta.en, ko: meta.ko })
-                                : atk}
-                            </span>
-                          );
-                        })}
-                      </div>
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {blk.countersAttacks.map((atk) => {
+                        const meta = ATTACK_LABELS[atk];
+                        return (
+                          <span
+                            key={atk}
+                            className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-medium text-hanji"
+                          >
+                            {meta
+                              ? pick({ zh: meta.zh, en: meta.en, ko: meta.ko })
+                              : atk}
+                          </span>
+                        );
+                      })}
                     </div>
                   </div>
 
@@ -476,17 +560,18 @@ export const CombatCodexPanel: React.FC<CombatCodexPanelProps> = ({
                     </span>
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={(e) => {
+                        e.stopPropagation();
                         soundEngine.playClapper();
                         onTrainDrills(blk.beltLevel);
                       }}
-                      className="inline-flex items-center gap-1 font-bold text-gold hover:text-gold-bright"
+                      className="inline-flex items-center gap-1 font-bold text-gold hover:text-gold-bright cursor-pointer"
                     >
                       <span>{t('common.train')}</span>
                       <ArrowRight className="h-3 w-3" />
                     </button>
                   </div>
-                </div>
+                </article>
               );
             })}
           </div>
@@ -532,7 +617,7 @@ export const CombatCodexPanel: React.FC<CombatCodexPanelProps> = ({
                     soundEngine.playUiClick();
                     setComboTier(tier.id);
                   }}
-                  className={`rounded-lg px-3 py-1.5 font-bold transition ${
+                  className={`rounded-lg px-3 py-1.5 font-bold transition cursor-pointer ${
                     comboTier === tier.id
                       ? 'bg-hong text-white'
                       : 'text-hanji-muted hover:text-hanji'
@@ -550,41 +635,73 @@ export const CombatCodexPanel: React.FC<CombatCodexPanelProps> = ({
               return (
                 <article
                   key={combo.id}
-                  className="hud-card-hover flex flex-col justify-between rounded-xl border border-white/10 bg-dojang-deep/85 p-5"
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    onOpenStudio({ kind: 'combo', item: combo });
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      soundEngine.playUiClick();
+                      onOpenStudio({ kind: 'combo', item: combo });
+                    }
+                  }}
+                  role="button"
+                  tabIndex={0}
+                  className="hud-card-hover group flex cursor-pointer flex-col justify-between rounded-xl border border-white/10 bg-dojang-deep/85 p-4 focus:outline-none focus:ring-2 focus:ring-gold/60"
                 >
                   <div>
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="flex items-center gap-2.5">
-                        <BeltVisual belt={belt} variant="compact" className="w-14" />
-                        <span className="text-xs font-bold text-hanji">
-                          {formatBeltLabel(combo.beltLevel)}
-                        </span>
+                    <div className="grid gap-4 sm:grid-cols-12">
+                      <div className="sm:col-span-5">
+                        <TechniqueCard3DThumb
+                          id={combo.id}
+                          mode="kyorugi"
+                          beltLevel={combo.beltLevel}
+                          prebakedUrl={thumbs[combo.id]}
+                          compact
+                        />
                       </div>
-                      <div className="flex items-center gap-1.5 font-score text-[11px]">
-                        <span className="inline-flex items-center gap-1 rounded-full border border-gold/40 bg-gold/15 px-2.5 py-0.5 font-bold text-gold-bright">
-                          <Zap className="h-3 w-3" />
-                          +{combo.maxPoints} PT
-                        </span>
-                        <span className="inline-flex items-center gap-1 rounded-full border border-chung/35 bg-chung/10 px-2 py-0.5 text-chung-bright">
-                          <Crosshair className="h-3 w-3" />
-                          {distanceLabel(combo.targetDistance)}
-                        </span>
-                      </div>
-                    </div>
 
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
-                      <h4 className="text-base font-bold text-hanji">
-                        {lt(combo.name)}
-                      </h4>
-                      <KoreanTerm
-                        hangul={combo.hangul}
-                        romanization={combo.romanization}
-                        size="xs"
-                      />
+                      <div className="flex flex-col justify-between sm:col-span-7">
+                        <div>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <BeltVisual belt={belt} variant="compact" className="w-10" />
+                              <span className="text-[11px] font-bold text-hanji">
+                                {formatBeltLabel(combo.beltLevel)}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5 font-score text-[10px]">
+                              <span className="inline-flex items-center gap-0.5 rounded-full border border-gold/40 bg-gold/15 px-2 py-0.5 font-bold text-gold-bright">
+                                <Zap className="h-2.5 w-2.5" />+{combo.maxPoints} PT
+                              </span>
+                              <span className="inline-flex items-center gap-0.5 rounded-full border border-chung/35 bg-chung/10 px-2 py-0.5 text-chung-bright">
+                                <Crosshair className="h-2.5 w-2.5" />
+                                {distanceLabel(combo.targetDistance)}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <h4 className="text-sm font-bold text-hanji group-hover:text-gold-bright">
+                              {lt(combo.name)}
+                            </h4>
+                            <KoreanTerm
+                              hangul={combo.hangul}
+                              romanization={combo.romanization}
+                              size="xs"
+                            />
+                          </div>
+                        </div>
+
+                        <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-hanji-muted">
+                          {lt(combo.tacticalGoal)}
+                        </p>
+                      </div>
                     </div>
 
                     {/* Visual Chained Move Sequence */}
-                    <div className="mt-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-white/10 bg-[#090C12]/80 p-3">
+                    <div className="mt-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-white/10 bg-[#090C12]/80 p-2.5">
                       {combo.sequence.map((moveId, idx) => {
                         const info = moveLookup.get(moveId);
                         return (
@@ -592,7 +709,7 @@ export const CombatCodexPanel: React.FC<CombatCodexPanelProps> = ({
                             {idx > 0 && (
                               <ArrowRight className="h-3.5 w-3.5 shrink-0 text-gold" />
                             )}
-                            <span className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.05] px-2.5 py-1 text-xs font-semibold text-hanji">
+                            <span className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.05] px-2 py-0.5 text-[11px] font-semibold text-hanji">
                               <span className="font-score text-[10px] text-gold">
                                 {idx + 1}.
                               </span>
@@ -602,33 +719,20 @@ export const CombatCodexPanel: React.FC<CombatCodexPanelProps> = ({
                         );
                       })}
                     </div>
-
-                    <p className="mt-3 text-xs leading-relaxed text-hanji-muted">
-                      <strong className="text-hanji">
-                        {pick({ zh: '战术目标：', en: 'Tactical Goal: ', ko: '전술 목표: ' })}
-                      </strong>
-                      {lt(combo.tacticalGoal)}
-                    </p>
-                    <p className="mt-1 text-xs leading-relaxed text-chung-bright/90">
-                      <strong className="text-gold">
-                        {pick({ zh: '教练要点：', en: 'Coaching Cue: ', ko: '코칭 포인트: ' })}
-                      </strong>
-                      {lt(combo.coachingCue)}
-                    </p>
                   </div>
 
-                  <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3">
+                  <div className="mt-3.5 flex items-center justify-between border-t border-white/10 pt-3">
                     <span className="font-score text-[11px] text-hanji-muted">
-                      CANCEL: {combo.cancelWindowMs}ms ·{' '}
-                      {'★'.repeat(combo.difficulty)}
+                      CANCEL: {combo.cancelWindowMs}ms · {'★'.repeat(combo.difficulty)}
                     </span>
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={(e) => {
+                        e.stopPropagation();
                         soundEngine.playClapper();
                         onTrainDrills(combo.beltLevel);
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-gold/40 bg-gold/15 px-3 py-1.5 text-xs font-bold text-gold-bright transition hover:bg-gold/25"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-gold/40 bg-gold/15 px-3 py-1.5 text-xs font-bold text-gold-bright transition hover:bg-gold/25 cursor-pointer"
                     >
                       <Play className="h-3 w-3 fill-current" />
                       <span>{t('codex.trainInDrills')}</span>

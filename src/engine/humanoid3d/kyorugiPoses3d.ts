@@ -42,14 +42,14 @@ export const KYORUGI_IDLE_GUARD_POSE: HumanoidPose3D = groundPoseToFloor(
     wristR: [0.04, 0, 0],
     handPoseR: 'fist',
 
-    // Springy athletic knees on balls of feet ready to slide/kick instantly
-    hipL: [-0.46, 0.68, 0.24],
+    // Springy athletic knees evenly planted on balls of feet (both feet flush on mat!)
+    hipL: [-0.46, 0.64, 0.22],
     kneeL: [0.54, 0, 0],
-    ankleL: [-0.06, 0, -0.18],
+    ankleL: [-0.08, 0, -0.16],
 
-    hipR: [0.16, -0.46, -0.36],
-    kneeR: [0.52, 0, 0],
-    ankleR: [-0.42, 0, 0.26],
+    hipR: [0.24, -0.36, -0.24],
+    kneeR: [0.22, 0, 0],
+    ankleR: [-0.44, 0, 0.20],
 
     groundMode: 'both',
     activeLimb: 'none',
@@ -60,35 +60,78 @@ function buildRhythmicIdlePose(
   timeSec: number,
   moveSpeed: number,
   lateralSpeed: number,
-  staminaRatio: number
+  staminaRatio: number,
+  gaitPhase?: number,
+  moveDir?: number
 ): HumanoidPose3D {
   const fatigue = 1 - clamp(staminaRatio, 0, 1);
-  // Crisp ~2.8Hz Olympic Taekwondo bouncing cadence
-  const w = timeSec * 2.8 * Math.PI * 2;
+  const absMove = Math.abs(moveSpeed);
+  const effectiveDir =
+    moveDir !== undefined && moveDir !== 0
+      ? Math.sign(moveDir)
+      : absMove > 0.05
+        ? Math.sign(moveSpeed)
+        : 0;
+
+  // Crisp ~2.75Hz Olympic Taekwondo ball-of-foot bounce cadence
+  const w = timeSec * 2.75 * Math.PI * 2;
   const bounce = Math.sin(w);
   const halfBounce = Math.sin(w * 0.5);
   const absLift = Math.max(0, bounce);
 
-  const kneeFlex = 0.09 * (1 - absLift) + fatigue * 0.04;
-  const leanForward = clamp(moveSpeed, -1, 1) * 0.10;
+  const kneeFlex = 0.10 * (1 - absLift) + fatigue * 0.04;
+  const leanForward = clamp(moveSpeed, -1, 1) * 0.09;
   const leanSide = clamp(lateralSpeed, -1, 1) * 0.12;
 
+  // Authentic step-and-gather Taekwondo walking stride when advancing/retreating (eliminates ice-skating glide!)
+  const walkBlend = clamp(absMove > 0.05 ? absMove : effectiveDir !== 0 ? 0.75 : 0, 0, 1);
+  const gPhase =
+    gaitPhase !== undefined && Number.isFinite(gaitPhase)
+      ? gaitPhase
+      : timeSec * 3.6 * Math.PI * 2;
+  const strideSin = Math.sin(gPhase);
+  const leadSwing = Math.max(0, strideSin) * walkBlend; // Lead leg lifts & steps out
+  const rearGather = Math.max(0, -strideSin) * walkBlend; // Rear leg pushes & gathers in
+
+  // When retreating, rear leg steps first and lead leg gathers second
+  const leftLift = effectiveDir >= 0 ? leadSwing : rearGather;
+  const rightLift = effectiveDir >= 0 ? rearGather : leadSwing;
+  const stepReach = effectiveDir >= 0 ? 1 : -1;
+
   const posed = addPoseOffset(KYORUGI_IDLE_GUARD_POSE, {
-    pelvisRot: [leanForward * 0.5, halfBounce * 0.05, leanSide],
-    spineUpper: [0.03 * fatigue + leanForward * 0.4, halfBounce * 0.04, -leanSide * 0.4],
-    shoulderL: [-0.06 * bounce, 0, 0.03 * bounce],
-    shoulderR: [0.06 * bounce, 0, -0.03 * bounce],
-    hipL: [-kneeFlex * 0.65, 0, 0],
-    kneeL: [kneeFlex * 1.15, 0, 0],
-    ankleL: [absLift * 0.18 - kneeFlex * 0.4, 0, 0],
-    hipR: [-kneeFlex * 0.55, 0, 0],
-    kneeR: [kneeFlex * 1.1, 0, 0],
-    ankleR: [absLift * 0.22 - kneeFlex * 0.4, 0, 0],
+    pelvisRot: [
+      leanForward * 0.45 + 0.03 * walkBlend,
+      halfBounce * 0.055 + strideSin * 0.08 * walkBlend,
+      leanSide - strideSin * 0.03 * walkBlend,
+    ],
+    spineUpper: [
+      0.03 * fatigue + leanForward * 0.35,
+      halfBounce * 0.04 - strideSin * 0.06 * walkBlend,
+      -leanSide * 0.45,
+    ],
+    shoulderL: [-0.07 * bounce - strideSin * 0.08 * walkBlend, 0, 0.035 * bounce],
+    shoulderR: [0.07 * bounce + strideSin * 0.08 * walkBlend, 0, -0.035 * bounce],
+
+    // Lead leg (L): lifts cleanly 8-10cm during step-out phase, plants firmly during gather phase
+    hipL: [-kneeFlex * 0.65 - leftLift * (0.44 + 0.10 * stepReach), 0, leftLift * 0.05],
+    kneeL: [kneeFlex * 1.15 + leftLift * 0.84, 0, 0],
+    ankleL: [absLift * 0.22 - kneeFlex * 0.40 + leftLift * 0.26, 0, 0],
+
+    // Rear leg (R): pushes off firmly then lifts & gathers cleanly 8-10cm off mat!
+    hipR: [-kneeFlex * 0.55 - rightLift * (0.42 - 0.08 * stepReach), 0, -rightLift * 0.05],
+    kneeR: [kneeFlex * 1.10 + rightLift * 0.88, 0, 0],
+    ankleR: [absLift * 0.26 - kneeFlex * 0.40 + rightLift * 0.30, 0, 0],
   });
 
+  // Ground to whichever foot is currently the planted stance foot during walking gait!
+  if (walkBlend > 0.15) {
+    posed.groundMode = leftLift > rightLift + 0.05 ? 'right' : rightLift > leftLift + 0.05 ? 'left' : 'both';
+  }
+
   const grounded = groundPoseToFloor(posed);
-  // Micro athletic bounce lift at peak of step rhythm (~2.2cm)
-  grounded.pelvisPos[1] += absLift * 0.022;
+  // Crisp spring lift on balls of feet during stationary Olympic bounce (~2.8cm)
+  const bounceLift = absLift * 0.028 * (1 - walkBlend * 0.45) + Math.abs(strideSin) * 0.022 * walkBlend;
+  grounded.pelvisPos[1] += bounceLift;
   return grounded;
 }
 
@@ -173,46 +216,79 @@ function buildBlockPose(
 function buildSingleSlidePose(
   idle: HumanoidPose3D,
   direction: 'forward' | 'back',
-  localPhase: number
+  localPhase: number,
+  surgeScale = 1.0
 ): HumanoidPose3D {
   const dir = direction === 'forward' ? 1 : -1;
-  const pushOff = groundPoseToFloor(
+
+  // Stage 1 (0.00–0.18): Anticipation elastic knee load — feet anchored, storing spring energy!
+  const anticipationLoad = groundPoseToFloor(
     addPoseOffset(idle, {
-      pelvisRot: [0.10 * dir, -0.06 * dir, 0],
-      hipL: [-0.14, 0, 0],
-      kneeL: [0.22, 0, 0],
-      hipR: [-0.12, 0, 0],
-      kneeR: [0.24, 0, 0],
+      pelvisRot: [0.11 * dir, -0.08 * dir, 0],
+      spineUpper: [0.05 * dir, 0.06 * dir, 0],
+      hipL: [-0.20, 0, 0],
+      kneeL: [0.34, 0, 0],
+      ankleL: [-0.14, 0, 0],
+      hipR: [-0.18, 0, 0],
+      kneeR: [0.36, 0, 0],
+      ankleR: [-0.16, 0, 0],
     })
   );
-  const glide = mergePose(idle, {
-    pelvisPos: [0, idle.pelvisPos[1] + 0.085, 0.05 * dir],
-    pelvisRot: [0.12 * dir, -0.76, -0.04 * dir],
-    shoulderL: [-0.62, -0.24, 0.22],
-    elbowL: [-1.48, 0.72, 0],
-    hipL: [-0.58 - 0.12 * dir, 0.66, 0.28],
-    kneeL: [0.76, 0, 0],
-    ankleL: [0.36, 0, -0.14],
-    hipR: [0.22 - 0.12 * dir, -0.44, -0.38],
-    kneeR: [0.72, 0, 0],
-    ankleR: [0.42, 0, 0.22],
+
+  // Stage 2 (0.18–0.44): Explosive ankle push-off & airborne glide launch!
+  const pushLaunch = mergePose(idle, {
+    pelvisPos: [0, idle.pelvisPos[1] + 0.095 * surgeScale, 0.06 * dir],
+    pelvisRot: [0.13 * dir, -0.74, -0.05 * dir],
+    spineUpper: [0.05 * dir, 0.18, 0.03 * dir],
+    shoulderL: [-0.66, -0.24, 0.24],
+    elbowL: [-1.52, 0.72, 0],
+    shoulderR: [-0.78, 0.34, -0.18],
+    elbowR: [-1.74, -0.82, 0],
+    // Both feet visibly lift cleanly off the mat; lead knee tucks slightly!
+    hipL: [-0.68 - 0.14 * dir, 0.64, 0.28],
+    kneeL: [0.92, 0, 0],
+    ankleL: [0.46, 0, -0.14],
+    hipR: [0.28 - 0.14 * dir, -0.42, -0.38],
+    kneeR: [0.84, 0, 0],
+    ankleR: [0.54, 0, 0.22],
     groundMode: 'none',
     activeLimb: 'none',
   });
-  const land = groundPoseToFloor(
+
+  // Stage 3 (0.44–0.70): Peak glide reach extending feet downward to catch the mat!
+  const glideCatch = mergePose(idle, {
+    pelvisPos: [0, idle.pelvisPos[1] + 0.11 * surgeScale, 0.08 * dir],
+    pelvisRot: [0.09 * dir, -0.78, -0.03 * dir],
+    hipL: [-0.60 - 0.10 * dir, 0.68, 0.26],
+    kneeL: [0.76, 0, 0],
+    ankleL: [0.32, 0, -0.16],
+    hipR: [0.18 - 0.10 * dir, -0.46, -0.36],
+    kneeR: [0.74, 0, 0],
+    ankleR: [0.36, 0, 0.24],
+    groundMode: 'none',
+    activeLimb: 'none',
+  });
+
+  // Stage 4 (0.70–0.88): Cushioned split-step two-foot landing absorption (zero sliding!)
+  const splitLand = groundPoseToFloor(
     addPoseOffset(idle, {
-      pelvisRot: [0.06 * dir, 0, 0],
-      kneeL: [0.18, 0, 0],
-      kneeR: [0.16, 0, 0],
+      pelvisRot: [0.07 * dir, 0, 0],
+      hipL: [-0.14, 0, 0],
+      kneeL: [0.28, 0, 0],
+      ankleL: [-0.12, 0, 0],
+      hipR: [-0.12, 0, 0],
+      kneeR: [0.26, 0, 0],
+      ankleR: [-0.10, 0, 0],
     })
   );
 
   return evaluateKeyframes(
     [
       { t: 0.0, pose: idle },
-      { t: 0.18, pose: pushOff, ease: easeInOutCubic },
-      { t: 0.48, pose: glide, ease: easeOutQuart },
-      { t: 0.78, pose: land, ease: easeOutExpo },
+      { t: 0.18, pose: anticipationLoad, ease: easeInOutCubic },
+      { t: 0.42, pose: pushLaunch, ease: easeOutQuart },
+      { t: 0.64, pose: glideCatch, ease: easeInOutCubic },
+      { t: 0.80, pose: splitLand, ease: easeOutExpo },
       { t: 1.0, pose: idle, ease: easeInOutCubic },
     ],
     localPhase
@@ -226,144 +302,206 @@ function buildFootworkPose(
 ): HumanoidPose3D {
   switch (action) {
     case 'forward-slide-1':
-      return buildSingleSlidePose(idle, 'forward', phase);
+      return buildSingleSlidePose(idle, 'forward', phase, 1.0);
 
     case 'forward-slide-2': {
-      // Genuine 2x rapid rhythmic forward slide cadence!
-      const subP = phase < 0.5 ? phase * 2 : (phase - 0.5) * 2;
-      return buildSingleSlidePose(idle, 'forward', subP);
+      // TWO unmistakable rhythmic push-off -> airborne -> plant -> push-off -> airborne -> land cycles!
+      if (phase < 0.48) {
+        return buildSingleSlidePose(idle, 'forward', phase / 0.48, 0.92);
+      }
+      if (phase < 0.52) {
+        // Crisp mid-beat ball-of-foot rebound touch!
+        return groundPoseToFloor(
+          addPoseOffset(idle, {
+            pelvisRot: [0.10, -0.06, 0],
+            kneeL: [0.32, 0, 0],
+            kneeR: [0.34, 0, 0],
+          })
+        );
+      }
+      return buildSingleSlidePose(idle, 'forward', (phase - 0.52) / 0.48, 1.15);
     }
 
     case 'back-slide-1':
-      return buildSingleSlidePose(idle, 'back', phase);
+      return buildSingleSlidePose(idle, 'back', phase, 1.0);
 
     case 'back-slide-2': {
-      const subP = phase < 0.5 ? phase * 2 : (phase - 0.5) * 2;
-      return buildSingleSlidePose(idle, 'back', subP);
+      if (phase < 0.48) {
+        return buildSingleSlidePose(idle, 'back', phase / 0.48, 0.92);
+      }
+      if (phase < 0.52) {
+        return groundPoseToFloor(
+          addPoseOffset(idle, {
+            pelvisRot: [-0.08, 0.06, 0],
+            kneeL: [0.32, 0, 0],
+            kneeR: [0.34, 0, 0],
+          })
+        );
+      }
+      return buildSingleSlidePose(idle, 'back', (phase - 0.52) / 0.48, 1.15);
     }
 
     case 'forward-step': {
-      // Rear leg drives forward stepping THROUGH past lead leg!
-      const drive = groundPoseToFloor(
+      // Rear right leg swings cleanly THROUGH past grounded left pivot leg into swapped southpaw stance!
+      const weightLoad = groundPoseToFloor(
+        addPoseOffset(idle, {
+          pelvisRot: [0.08, 0.16, 0],
+          kneeL: [0.20, 0, 0],
+          ankleR: [0.32, 0, 0], // Rear heel lifts to push forward
+        })
+      );
+      const passThrough = groundPoseToFloor(
         mergePose(idle, {
-          pelvisRot: [0.10, -0.15, 0],
-          spineUpper: [0.04, 0.10, 0],
-          hipL: [0.22, 0.25, 0.08],
-          kneeL: [0.28, 0, 0],
+          pelvisRot: [0.10, -0.04, -0.04],
+          spineLower: [0.03, 0.08, 0],
+          spineUpper: [0.04, 0.14, 0.04],
+          shoulderL: [-0.42, -0.18, 0.24],
+          shoulderR: [-0.88, 0.28, -0.14],
+          // Left pivot foot stays anchored on floor
+          hipL: [0.24, 0.22, 0.08],
+          kneeL: [0.30, 0, 0],
           ankleL: [-0.36, 0, 0],
-          hipR: [-0.94, -0.18, -0.08],
-          kneeR: [1.34, 0, 0],
-          ankleR: [0.32, 0, 0],
+          // Right leg lifts knee & steps cleanly past left leg!
+          hipR: [-1.02, -0.16, -0.08],
+          kneeR: [1.38, 0, 0],
+          ankleR: [0.34, 0, 0],
           groundMode: 'left',
           activeLimb: 'right-leg',
         })
       );
-      const planted = groundPoseToFloor(
-        mergePose(mirrorPose(idle), {
-          pelvisRot: [0.08, 0.62, 0],
-          groundMode: 'both',
+      const swappedStance = groundPoseToFloor(
+        addPoseOffset(mirrorPose(idle), {
+          pelvisRot: [0.05, 0, 0],
+          kneeL: [0.16, 0, 0],
+          kneeR: [0.18, 0, 0],
         })
       );
+      const cleanSwapped = groundPoseToFloor(mirrorPose(idle));
       return evaluateKeyframes(
         [
           { t: 0.0, pose: idle },
-          { t: 0.44, pose: drive, ease: easeOutQuart },
-          { t: 0.80, pose: planted, ease: easeOutExpo },
-          { t: 1.0, pose: idle, ease: easeInOutCubic },
+          { t: 0.20, pose: weightLoad, ease: easeInOutCubic },
+          { t: 0.50, pose: passThrough, ease: easeOutQuart },
+          { t: 0.80, pose: swappedStance, ease: easeOutExpo },
+          { t: 1.0, pose: cleanSwapped, ease: easeInOutCubic },
         ],
         phase
       );
     }
 
     case 'back-step': {
-      // Lead leg withdraws cleanly past rear leg to create space!
+      // Lead left leg withdraws cleanly back past grounded rear right pivot leg into swapped stance!
       const withdraw = groundPoseToFloor(
         mergePose(idle, {
-          pelvisRot: [-0.06, -0.12, 0],
-          hipL: [0.44, 0.16, 0.12],
-          kneeL: [1.18, 0, 0],
-          ankleL: [0.34, 0, 0],
-          hipR: [-0.34, -0.22, -0.08],
-          kneeR: [0.56, 0, 0],
+          pelvisRot: [-0.06, -0.06, 0.04],
+          spineUpper: [0.04, -0.12, -0.04],
+          // Left leg sweeps backward past right leg
+          hipL: [0.46, 0.14, 0.12],
+          kneeL: [1.24, 0, 0],
+          ankleL: [0.36, 0, 0],
+          // Right foot stays firmly planted as pivot
+          hipR: [-0.38, -0.22, -0.08],
+          kneeR: [0.58, 0, 0],
           ankleR: [-0.22, 0, 0],
           groundMode: 'right',
           activeLimb: 'left-leg',
         })
       );
+      const swappedBack = groundPoseToFloor(mirrorPose(idle));
       return evaluateKeyframes(
         [
           { t: 0.0, pose: idle },
-          { t: 0.45, pose: withdraw, ease: easeOutQuart },
-          { t: 1.0, pose: idle, ease: easeInOutCubic },
+          { t: 0.48, pose: withdraw, ease: easeOutQuart },
+          { t: 0.82, pose: swappedBack, ease: easeOutExpo },
+          { t: 1.0, pose: swappedBack, ease: easeInOutCubic },
         ],
         phase
       );
     }
 
     case 'switch-hop': {
-      // Crisp airborne Olympic scissor-hop switching lead stance cleanly!
+      // Crisp vertical airborne Olympic scissor-hop swapping lead legs cleanly mid-air!
       const crouch = groundPoseToFloor(
         addPoseOffset(idle, {
-          kneeL: [0.32, 0, 0],
-          kneeR: [0.32, 0, 0],
-          pelvisRot: [0.08, 0, 0],
+          kneeL: [0.36, 0, 0],
+          kneeR: [0.36, 0, 0],
+          ankleL: [-0.14, 0, 0],
+          ankleR: [-0.14, 0, 0],
+          pelvisRot: [0.09, 0, 0],
         })
       );
-      const midAirSwap = mergePose(createNeutralPose(), {
-        pelvisPos: [0, idle.pelvisPos[1] + 0.16, 0],
+      const midAirScissor = mergePose(createNeutralPose(), {
+        pelvisPos: [0, idle.pelvisPos[1] + 0.18, 0],
         pelvisRot: [0.04, 0.0, 0],
-        shoulderL: [-0.66, -0.24, 0.24],
+        shoulderL: [-0.68, -0.26, 0.24],
         elbowL: [-1.58, 0.72, 0],
-        shoulderR: [-0.66, 0.24, -0.24],
+        shoulderR: [-0.68, 0.26, -0.24],
         elbowR: [-1.58, -0.72, 0],
-        hipL: [0.22, 0.12, 0.14],
-        kneeL: [0.88, 0, 0],
-        ankleL: [0.46, 0, 0],
-        hipR: [-0.42, -0.12, -0.14],
-        kneeR: [0.96, 0, 0],
-        ankleR: [0.46, 0, 0],
+        // Scissor cross mid-air: left leg sweeps back while right knee rises forward!
+        hipL: [0.28, 0.12, 0.14],
+        kneeL: [0.96, 0, 0],
+        ankleL: [0.52, 0, 0],
+        hipR: [-0.52, -0.12, -0.14],
+        kneeR: [1.06, 0, 0],
+        ankleR: [0.52, 0, 0],
         groundMode: 'none',
         activeLimb: 'none',
       });
+      const absorbLand = groundPoseToFloor(
+        addPoseOffset(mirrorPose(idle), {
+          kneeL: [0.24, 0, 0],
+          kneeR: [0.24, 0, 0],
+        })
+      );
       const switchedLand = groundPoseToFloor(mirrorPose(idle));
       return evaluateKeyframes(
         [
           { t: 0.0, pose: idle },
           { t: 0.18, pose: crouch, ease: easeInOutCubic },
-          { t: 0.50, pose: midAirSwap, ease: easeOutQuart },
-          { t: 0.86, pose: switchedLand, ease: easeOutExpo },
-          { t: 1.0, pose: switchedLand },
+          { t: 0.50, pose: midAirScissor, ease: easeOutQuart },
+          { t: 0.80, pose: absorbLand, ease: easeOutExpo },
+          { t: 1.0, pose: switchedLand, ease: easeInOutCubic },
         ],
         phase
       );
     }
 
     case 'diag-advance': {
-      // 45° Diagonal Angle-In cutting off opponent's attack line!
-      const cutIn = mergePose(idle, {
-        pelvisPos: [0.08, idle.pelvisPos[1] + 0.075, 0.05],
-        pelvisRot: [0.10, -0.44, -0.14],
-        spineUpper: [0.04, 0.18, 0.10],
-        hipL: [-0.64, 0.54, 0.44],
-        kneeL: [0.74, 0, 0],
-        ankleL: [0.28, 0, -0.22],
-        hipR: [0.12, -0.36, -0.42],
-        kneeR: [0.68, 0, 0],
-        ankleR: [0.36, 0, 0.24],
+      // Authentic 45° Diagonal Angle-In: lead-foot pivot + explosive flank hop + torso tracking opponent!
+      const pivotLoad = groundPoseToFloor(
+        addPoseOffset(idle, {
+          pelvisRot: [0.08, 0.22, -0.08],
+          kneeL: [0.28, 0, 0],
+          kneeR: [0.26, 0, 0],
+        })
+      );
+      const cutInAir = mergePose(idle, {
+        pelvisPos: [0.09, idle.pelvisPos[1] + 0.095, 0.06],
+        pelvisRot: [0.10, -0.38, -0.18],
+        spineUpper: [0.04, 0.22, 0.12],
+        neck: [0, 0.18, 0],
+        head: [0, 0.18, 0],
+        hipL: [-0.68, 0.50, 0.48],
+        kneeL: [0.84, 0, 0],
+        ankleL: [0.36, 0, -0.22],
+        hipR: [0.16, -0.34, -0.44],
+        kneeR: [0.76, 0, 0],
+        ankleR: [0.44, 0, 0.24],
         groundMode: 'none',
         activeLimb: 'none',
       });
       const angleLand = groundPoseToFloor(
         addPoseOffset(idle, {
           pelvisRot: [0.06, 0.18, -0.06],
-          kneeL: [0.16, 0, 0],
-          kneeR: [0.14, 0, 0],
+          kneeL: [0.22, 0, 0],
+          kneeR: [0.20, 0, 0],
         })
       );
       return evaluateKeyframes(
         [
           { t: 0.0, pose: idle },
-          { t: 0.45, pose: cutIn, ease: easeOutQuart },
+          { t: 0.18, pose: pivotLoad, ease: easeInOutCubic },
+          { t: 0.50, pose: cutInAir, ease: easeOutQuart },
           { t: 0.80, pose: angleLand, ease: easeOutExpo },
           { t: 1.0, pose: idle, ease: easeInOutCubic },
         ],
@@ -372,26 +510,42 @@ function buildFootworkPose(
     }
 
     case 'diag-retreat': {
-      // 45° Diagonal Angle-Out slipping safely away from linear rush!
-      const cutOut = mergePose(idle, {
-        pelvisPos: [-0.08, idle.pelvisPos[1] + 0.075, -0.05],
-        pelvisRot: [-0.08, -1.04, 0.14],
-        spineUpper: [0.04, 0.34, -0.08],
+      // Authentic 45° Diagonal Angle-Out: slip off linear attack vector + cushioned flank plant!
+      const pivotLoad = groundPoseToFloor(
+        addPoseOffset(idle, {
+          pelvisRot: [-0.06, -0.18, 0.08],
+          kneeL: [0.26, 0, 0],
+          kneeR: [0.28, 0, 0],
+        })
+      );
+      const cutOutAir = mergePose(idle, {
+        pelvisPos: [-0.09, idle.pelvisPos[1] + 0.095, -0.05],
+        pelvisRot: [-0.08, -1.06, 0.18],
+        spineUpper: [0.04, 0.36, -0.10],
         neck: [0, 0.28, 0],
-        head: [0, 0.26, 0],
-        hipL: [-0.36, 0.72, 0.22],
-        kneeL: [0.72, 0, 0],
-        ankleL: [0.32, 0, -0.14],
-        hipR: [0.24, -0.58, -0.52],
-        kneeR: [0.78, 0, 0],
-        ankleR: [0.38, 0, 0.24],
+        head: [0, 0.28, 0],
+        hipL: [-0.36, 0.72, 0.24],
+        kneeL: [0.80, 0, 0],
+        ankleL: [0.38, 0, -0.14],
+        hipR: [0.28, -0.58, -0.54],
+        kneeR: [0.86, 0, 0],
+        ankleR: [0.44, 0, 0.24],
         groundMode: 'none',
         activeLimb: 'none',
       });
+      const angleLand = groundPoseToFloor(
+        addPoseOffset(idle, {
+          pelvisRot: [-0.04, -0.14, 0.06],
+          kneeL: [0.20, 0, 0],
+          kneeR: [0.22, 0, 0],
+        })
+      );
       return evaluateKeyframes(
         [
           { t: 0.0, pose: idle },
-          { t: 0.45, pose: cutOut, ease: easeOutQuart },
+          { t: 0.18, pose: pivotLoad, ease: easeInOutCubic },
+          { t: 0.50, pose: cutOutAir, ease: easeOutQuart },
+          { t: 0.80, pose: angleLand, ease: easeOutExpo },
           { t: 1.0, pose: idle, ease: easeInOutCubic },
         ],
         phase
@@ -1211,7 +1365,14 @@ export function getKyorugiFighterPose3D(params: KyorugiPoseParams): HumanoidPose
   const lateralSpeed = Number.isFinite(params.lateralSpeed) ? (params.lateralSpeed as number) : 0;
   const staminaRatio = Number.isFinite(params.staminaRatio) ? (params.staminaRatio as number) : 1;
 
-  const idle = buildRhythmicIdlePose(timeSec, moveSpeed, lateralSpeed, staminaRatio);
+  const idle = buildRhythmicIdlePose(
+    timeSec,
+    moveSpeed,
+    lateralSpeed,
+    staminaRatio,
+    params.gaitPhase,
+    params.moveDir
+  );
   let pose: HumanoidPose3D;
 
   if (action === 'block-high') {

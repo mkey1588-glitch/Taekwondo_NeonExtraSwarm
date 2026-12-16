@@ -481,6 +481,8 @@ export function createShowcaseOlympicReplay(): MatchReplayRecording {
         knockdown: 0,
         score: cScore,
         gamJeom: 0,
+        gaitPhase: Number((t * 2.4).toFixed(3)),
+        moveDir: cAction === 'idle' ? 0 : cAction.includes('back') || cAction.includes('retreat') ? -1 : 1,
       },
       hong: {
         x: Number(hx.toFixed(3)),
@@ -496,6 +498,8 @@ export function createShowcaseOlympicReplay(): MatchReplayRecording {
         knockdown: 0,
         score: hScore,
         gamJeom: 0,
+        gaitPhase: Number((t * 2.2).toFixed(3)),
+        moveDir: hAction === 'idle' ? 0 : 1,
       },
     });
   }

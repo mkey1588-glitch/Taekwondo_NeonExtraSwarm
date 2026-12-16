@@ -30,6 +30,7 @@ import type {
   CombatAudioEvent,
   CombatVfx,
   FighterState,
+  FootPlantEvent,
   PlayerInputState,
   PssImpactEvent,
   RefereeCallout,
@@ -101,6 +102,90 @@ export function computeOctagonDistance(x: number, z: number): number {
   return Math.max(Math.abs(x), Math.abs(z), (Math.abs(x) + Math.abs(z)) * Math.SQRT1_2);
 }
 
+/**
+ * Pure non-sliding biomechanical displacement impulse curve for all 9 Taekwondo footworks.
+ * Eliminates robotic uniform gliding:
+ * - 1× Slides & Diagonals: knee load (0..0.16) -> explosive airborne hop (0.16..0.74) -> zero-slide plant (0.74..1.0)
+ * - 2× Double Slides: Beat 1 hop (0.06..0.44) -> micro-plant reload (0.44..0.55) -> Beat 2 hop (0.55..0.90) -> plant (0.90..1.0)
+ * - Step-Throughs: weight shift (0..0.14) -> alternating leg swing (0.14..0.78) -> planted swapped stance (0.78..1.0)
+ * - Switch-Hop: knee coil (0..0.18) -> vertical mid-air scissor (0.18..0.76) -> soft landing (0.76..1.0)
+ */
+export function evaluateFootworkImpulse(
+  id: FootworkId,
+  rawProgress: number
+): { displacementRatio: number; subBeat: 0 | 1; isAirborne: boolean } {
+  const u = Math.max(0, Math.min(1, rawProgress));
+  const smoothBell = (t: number) => 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, t)));
+
+  if (id === 'forward-slide-2' || id === 'back-slide-2') {
+    const subBeat: 0 | 1 = u < 0.5 ? 0 : 1;
+    if (u < 0.06) {
+      return { displacementRatio: 0.01 * (u / 0.06), subBeat: 0, isAirborne: false };
+    }
+    if (u < 0.44) {
+      const t1 = (u - 0.06) / 0.38;
+      return {
+        displacementRatio: 0.01 + 0.48 * smoothBell(t1),
+        subBeat: 0,
+        isAirborne: true,
+      };
+    }
+    if (u < 0.55) {
+      // Micro-plant reload between Beat 1 and Beat 2 — zero sliding!
+      return { displacementRatio: 0.49, subBeat, isAirborne: false };
+    }
+    if (u < 0.9) {
+      const t2 = (u - 0.55) / 0.35;
+      return {
+        displacementRatio: 0.49 + 0.51 * smoothBell(t2),
+        subBeat: 1,
+        isAirborne: true,
+      };
+    }
+    return { displacementRatio: 1.0, subBeat: 1, isAirborne: false };
+  }
+
+  if (id === 'forward-step' || id === 'back-step') {
+    if (u < 0.14) {
+      return { displacementRatio: 0.04 * (u / 0.14), subBeat: 0, isAirborne: false };
+    }
+    if (u < 0.78) {
+      const t = (u - 0.14) / 0.64;
+      return {
+        displacementRatio: 0.04 + 0.96 * smoothBell(t),
+        subBeat: 0,
+        isAirborne: true,
+      };
+    }
+    return { displacementRatio: 1.0, subBeat: 0, isAirborne: false };
+  }
+
+  if (id === 'switch-hop') {
+    if (u < 0.18) {
+      return { displacementRatio: 0, subBeat: 0, isAirborne: false };
+    }
+    if (u < 0.76) {
+      const t = (u - 0.18) / 0.58;
+      return { displacementRatio: smoothBell(t), subBeat: 0, isAirborne: true };
+    }
+    return { displacementRatio: 1.0, subBeat: 0, isAirborne: false };
+  }
+
+  // 1× Forward/Back Slide & Diagonal Angle-In / Angle-Out
+  if (u < 0.16) {
+    return { displacementRatio: 0.03 * (u / 0.16), subBeat: 0, isAirborne: false };
+  }
+  if (u < 0.74) {
+    const t = (u - 0.16) / 0.58;
+    return {
+      displacementRatio: 0.03 + 0.97 * smoothBell(t),
+      subBeat: 0,
+      isAirborne: true,
+    };
+  }
+  return { displacementRatio: 1.0, subBeat: 0, isAirborne: false };
+}
+
 export interface SparringSimulationState {
   simTime: number;
   mode: 'match' | 'training';
@@ -121,6 +206,8 @@ export interface SparringSimulationState {
   betweenRoundsTimer: number;
   refereeCallout: RefereeCallout | null;
   lastImpact: PssImpactEvent | null;
+  /** Latest foot-plant impact event consumed by 3D renderer for crisp mat dust bursts */
+  lastFootPlant: FootPlantEvent | null;
   /** Full 3D match recording buffer (15Hz ReplayFrame3D + tagged tactical events) */
   replayFrames: ReplayFrame3D[];
   replayEvents: ReplayTimelineEvent[];
@@ -180,6 +267,8 @@ export function createInitialFighter(
     hitFlashTimer: 0,
     hitFlashZone: null,
     bouncePhase: corner === 'chung' ? 0 : Math.PI * 0.7,
+    gaitPhase: 0,
+    moveDir: 0,
     beltColor,
     beltStripeColor,
     danBars,
@@ -261,6 +350,7 @@ export function createSparringSimulation(params: {
             duration: 1.1,
           },
     lastImpact: null,
+    lastFootPlant: null,
     replayFrames: [],
     replayEvents: [],
     replaySampleAccum: 0,
@@ -333,11 +423,17 @@ export function snapshotFighter3D(
     actionPhase = 0.6;
   }
 
+  const recordedStanceSide: 'left' | 'right' = f.footwork?.hasFlippedStance
+    ? f.stanceSide === 'left'
+      ? 'right'
+      : 'left'
+    : f.stanceSide;
+
   return {
     x: Number(f.x.toFixed(3)),
     z: Number(f.z.toFixed(3)),
     facing: f.facing,
-    stanceSide: f.stanceSide,
+    stanceSide: recordedStanceSide,
     stamina: Math.round(f.stamina),
     action: actionName,
     actionPhase: Number(actionPhase.toFixed(3)),
@@ -347,6 +443,8 @@ export function snapshotFighter3D(
     knockdown: Number(f.knockdown.toFixed(3)),
     score,
     gamJeom,
+    gaitPhase: Number(f.gaitPhase.toFixed(3)),
+    moveDir: f.moveDir,
   };
 }
 
@@ -637,6 +735,31 @@ function handleRoundOrMatchTransition(
   return false;
 }
 
+function emitFootPlant(
+  state: SparringSimulationState,
+  fighter: FighterState,
+  intensity = 0.85
+) {
+  state.lastFootPlant = {
+    id: state.nextId++,
+    corner: fighter.corner,
+    x: fighter.x,
+    z: fighter.z,
+    intensity,
+  };
+  pushVfx(state, {
+    kind: 'dust',
+    x: fighter.x,
+    z: fighter.z,
+    yOffset: 0.03,
+    age: 0,
+    maxAge: 0.34,
+    color: 'rgba(226, 232, 240, 0.72)',
+    scale: intensity,
+  });
+  state.pendingAudio.push({ kind: 'foot-plant', intensity });
+}
+
 function startFootwork(
   state: SparringSimulationState,
   fighter: FighterState,
@@ -650,12 +773,9 @@ function startFootwork(
   fighter.action = null;
   fighter.feint = null;
   fighter.activeBlockZone = null;
+  fighter.moveDir = 0;
   fighter.passivityTimer = Math.max(0, fighter.passivityTimer - 1.4);
   fighter.passivityWarning = false;
-
-  if (fw.flipsStance) {
-    fighter.stanceSide = fighter.stanceSide === 'left' ? 'right' : 'left';
-  }
 
   // Compute direction vector toward opponent on 2D octagon floor
   const dx = opponent.x - fighter.x;
@@ -663,9 +783,6 @@ function startFootwork(
   const dist = Math.hypot(dx, dz) || 1;
   const ux = dx / dist;
   const uz = dz / dist;
-  // Perpendicular vector for diagonal angle-in / angle-out!
-  const px = -uz;
-  const pz = ux;
 
   // Choose lateral side that stays cleaner inside the 8m×8m octagon
   let lateralSign: 1 | -1 = fighter.z >= 0 ? -1 : 1;
@@ -673,11 +790,42 @@ function startFootwork(
     lateralSign = fighter.stanceSide === 'left' ? 1 : -1;
   }
 
-  const targetX = fighter.x + ux * fw.distanceDelta + px * fw.lateralDelta * lateralSign;
-  const targetZ = Math.max(
-    -3.35,
-    Math.min(3.35, fighter.z + uz * fw.distanceDelta + pz * fw.lateralDelta * lateralSign)
-  );
+  let targetX = fighter.x + ux * fw.distanceDelta;
+  let targetZ = fighter.z + uz * fw.distanceDelta;
+  let orbital:
+    | {
+        pivotX: number;
+        pivotZ: number;
+        startRadius: number;
+        endRadius: number;
+        startAngle: number;
+        endAngle: number;
+      }
+    | undefined;
+
+  // True curved orbital flank arc around opponent's world (x, z) for Diagonal Angle-In / Angle-Out!
+  if (fwId === 'diag-advance' || fwId === 'diag-retreat') {
+    const startAngle = Math.atan2(fighter.z - opponent.z, fighter.x - opponent.x);
+    const startRadius = Math.max(0.72, dist);
+    const endRadius =
+      fwId === 'diag-advance'
+        ? Math.max(0.78, Math.min(3.45, startRadius - 0.56))
+        : Math.max(1.15, Math.min(3.55, startRadius + 0.54));
+    const arcSweep = lateralSign * (fwId === 'diag-advance' ? 0.64 : 0.6);
+    const endAngle = startAngle + arcSweep;
+    orbital = {
+      pivotX: opponent.x,
+      pivotZ: opponent.z,
+      startRadius,
+      endRadius,
+      startAngle,
+      endAngle,
+    };
+    targetX = opponent.x + Math.cos(endAngle) * endRadius;
+    targetZ = Math.max(-3.35, Math.min(3.35, opponent.z + Math.sin(endAngle) * endRadius));
+  } else {
+    targetZ = Math.max(-3.35, Math.min(3.35, targetZ));
+  }
 
   fighter.footwork = {
     id: fwId,
@@ -688,18 +836,23 @@ function startFootwork(
     targetX,
     targetZ,
     lateralSign,
+    hasFlippedStance: false,
+    plantCount: 0,
+    subBeat: 0,
+    orbital,
   };
 
   pushComboMove(state, fighter, fwId, fw.shortName);
 
+  // Takeoff push-off puff (lighter than landing plant)
   pushVfx(state, {
     kind: 'dust',
     x: fighter.x,
     z: fighter.z,
-    yOffset: 0.04,
+    yOffset: 0.03,
     age: 0,
-    maxAge: 0.34,
-    color: 'rgba(226, 232, 240, 0.72)',
+    maxAge: 0.28,
+    color: 'rgba(226, 232, 240, 0.52)',
   });
 
   if (fwId === 'switch-hop') {
@@ -843,6 +996,12 @@ function startAttack(
   state.pendingAudio.push({
     kind: spec.isTurning ? 'kihap' : 'whoosh',
   });
+  if (spec.isTurning || spec.points >= 3 || spec.id === 'punch') {
+    state.pendingAudio.push({
+      kind: 'dobok-snap',
+      intensity: spec.isTurning ? 1.15 : 0.85,
+    });
+  }
   return true;
 }
 
@@ -962,20 +1121,71 @@ function updateFighter(
     }
   }
 
-  // Advance Active Footwork motion
+  // Advance Active Footwork motion with authentic non-sliding impulse curves!
   if (fighter.footwork) {
     const fw = fighter.footwork;
+    const fwSpec = FOOTWORK_PHYSICS[fw.id];
     fw.elapsed += dt;
     const p = Math.min(1, fw.elapsed / Math.max(0.01, fw.duration));
-    // Smooth cubic ease-out for crisp explosive slide!
-    const eased = 1 - Math.pow(1 - p, 3);
+    const { displacementRatio, subBeat } = evaluateFootworkImpulse(fw.id, p);
+    fw.subBeat = subBeat;
+
+    // Mid-stride stance toggle for Step-Throughs & Switch-Hop (zero frame-0 teleport!)
+    if (fwSpec.flipsStance && !fw.hasFlippedStance && p >= 0.5) {
+      fw.hasFlippedStance = true;
+      fighter.stanceSide = fighter.stanceSide === 'left' ? 'right' : 'left';
+    }
+
     const prevX = fighter.x;
     const prevZ = fighter.z;
-    fighter.x = fw.startX + (fw.targetX - fw.startX) * eased;
-    fighter.z = fw.startZ + (fw.targetZ - fw.startZ) * eased;
+
+    if (fw.orbital) {
+      // Curved orbital flank arc around opponent's world (x, z)
+      const r =
+        fw.orbital.startRadius +
+        (fw.orbital.endRadius - fw.orbital.startRadius) * displacementRatio;
+      const angle =
+        fw.orbital.startAngle +
+        (fw.orbital.endAngle - fw.orbital.startAngle) * displacementRatio;
+      fighter.x = fw.orbital.pivotX + Math.cos(angle) * r;
+      fighter.z = Math.max(
+        -3.4,
+        Math.min(3.4, fw.orbital.pivotZ + Math.sin(angle) * r)
+      );
+    } else {
+      fighter.x = fw.startX + (fw.targetX - fw.startX) * displacementRatio;
+      fighter.z = fw.startZ + (fw.targetZ - fw.startZ) * displacementRatio;
+    }
+
     fighter.vx = (fighter.x - prevX) / dt;
     fighter.vz = (fighter.z - prevZ) / dt;
+
+    // Emit crisp foot-plant dust & foley at authentic landing moments!
+    const isDoubleSlide = fw.id === 'forward-slide-2' || fw.id === 'back-slide-2';
+    if (isDoubleSlide) {
+      if (fw.plantCount === 0 && p >= 0.44) {
+        fw.plantCount = 1;
+        emitFootPlant(state, fighter, 0.85);
+      } else if (fw.plantCount === 1 && p >= 0.9) {
+        fw.plantCount = 2;
+        emitFootPlant(state, fighter, 1.0);
+      }
+    } else {
+      const plantAt =
+        fw.id === 'forward-step' || fw.id === 'back-step'
+          ? 0.78
+          : fw.id === 'switch-hop'
+            ? 0.76
+            : 0.74;
+      if (fw.plantCount === 0 && p >= plantAt) {
+        fw.plantCount = 1;
+        emitFootPlant(state, fighter, fw.id === 'switch-hop' ? 0.95 : 0.85);
+      }
+    }
+
     if (p >= 1) {
+      fighter.vx = 0;
+      fighter.vz = 0;
       fighter.footwork = null;
     }
     return;
@@ -1010,8 +1220,13 @@ function updateFighter(
       fighter.action.phase = 'active';
       fighter.vx = fighter.facing * spec.lungeSpeed * 0.25;
     } else if (fighter.action.elapsed < total) {
-      if (fighter.action.phase === 'active' && !fighter.action.hasLanded) {
+      if (fighter.action.phase === 'active') {
+        // Kick foot lands cleanly back onto the EVA mat as recovery begins!
+        if (spec.id !== 'punch') {
+          emitFootPlant(state, fighter, 0.72);
+        }
         if (
+          !fighter.action.hasLanded &&
           state.mode === 'match' &&
           spec.fallRisk > 0.14 &&
           fighter.stamina < 13 &&
@@ -1069,10 +1284,30 @@ function updateFighter(
     }
 
     const advancing = mx * fighter.facing > 0.1;
-    const moveSpeed = (advancing ? 2.8 : 2.35) * speedMult;
-    const accel = Math.min(1, dt * 16);
-    fighter.vx += (mx * moveSpeed - fighter.vx) * accel;
-    fighter.vz += (mz * 2.1 * speedMult - fighter.vz) * accel;
+    const retreating = mx * fighter.facing < -0.1;
+    fighter.moveDir = advancing ? 1 : retreating ? -1 : 0;
+
+    // Continuous rhythmic Taekwondo step-and-gather walking gait (zero ice-skating!)
+    if (mag > 0.05) {
+      const prevStep = Math.floor(fighter.gaitPhase);
+      fighter.gaitPhase += dt * 2.75 * speedMult;
+      if (Math.floor(fighter.gaitPhase) > prevStep) {
+        emitFootPlant(state, fighter, 0.45);
+      }
+      // Subtle step-gather velocity pulse: accelerates on push-off, grounds briefly at plant
+      const stridePulse = 0.58 + 0.42 * Math.sin(fighter.gaitPhase * Math.PI) ** 2;
+      const moveSpeed = (advancing ? 2.85 : 2.35) * speedMult * stridePulse;
+      const accel = Math.min(1, dt * 16);
+      fighter.vx += (mx * moveSpeed - fighter.vx) * accel;
+      fighter.vz += (mz * 2.1 * speedMult * stridePulse - fighter.vz) * accel;
+    } else {
+      const decel = Math.min(1, dt * 18);
+      fighter.vx += (0 - fighter.vx) * decel;
+      fighter.vz += (0 - fighter.vz) * decel;
+      // Gently align gaitPhase toward nearest integer rest plant
+      const nearestRest = Math.round(fighter.gaitPhase);
+      fighter.gaitPhase += (nearestRest - fighter.gaitPhase) * Math.min(1, dt * 10);
+    }
 
     if (advancing) {
       fighter.passivityTimer = Math.max(0, fighter.passivityTimer - dt * 0.85);
@@ -1239,6 +1474,7 @@ function evaluateStrikeHit(
         blockZone: defender.activeBlockZone,
         perfectBlock: true,
       });
+      state.pendingAudio.push({ kind: 'dobok-snap', intensity: 1.1 });
       pushVfx(state, {
         kind: 'parry',
         x: contactX,
