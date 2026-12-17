@@ -363,6 +363,9 @@ export function OctagonCanvas({
               <Crosshair className="h-3 w-3" />
               {locale === 'zh' ? '3D 距离环' : '3D Range Rings'}
             </button>
+            <span className="hidden items-center gap-1 rounded-xl border border-sky-400/25 bg-[#070B14]/75 px-2.5 py-1.5 text-[10px] font-bold text-sky-300 backdrop-blur-md lg:inline-flex">
+              {t('engine3d.skinnedBadge')}
+            </span>
             <span className="hidden items-center gap-1 rounded-xl border border-white/10 bg-[#070B14]/75 px-2.5 py-1.5 text-[10px] font-semibold text-[#A9B2C3] backdrop-blur-md md:inline-flex">
               <Move3d className="h-3 w-3 text-[#F0B93A]" />
               {t('common.freeOrbitHint')}

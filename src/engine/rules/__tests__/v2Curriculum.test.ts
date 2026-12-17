@@ -83,8 +83,10 @@ describe('v2.0 Complete 10-Geup + 9-Dan Belt Progression & Trilingual Integrity'
     }
   });
 
-  it('populates complete ZH & KO localization on all 17 Poomsae forms and all 310+ steps', () => {
+  it('populates complete ZH & KO localization on all 17 Poomsae forms and all 404 canonical steps', () => {
+    let totalSteps = 0;
     for (const form of POOMSAE_LIST) {
+      expect(form.isFullSequence, `${form.id} isFullSequence`).toBe(true);
       expect(form.nameZh?.trim().length, `${form.id} nameZh`).toBeGreaterThan(0);
       expect(form.requiredBeltLabelZh?.trim().length).toBeGreaterThan(0);
       expect(form.requiredBeltLabelKo?.trim().length).toBeGreaterThan(0);
@@ -106,16 +108,22 @@ describe('v2.0 Complete 10-Geup + 9-Dan Belt Progression & Trilingual Integrity'
       }
 
       for (const step of form.steps) {
+        totalSteps += 1;
         expect(step.stanceZh?.trim().length, `${form.id}#${step.stepNumber} stanceZh`).toBeGreaterThan(0);
         expect(step.techniqueZh?.trim().length, `${form.id}#${step.stepNumber} techniqueZh`).toBeGreaterThan(0);
         expect(step.keyCheckpointsZh?.length, `${form.id}#${step.stepNumber} checkpointsZh`).toBeGreaterThan(0);
         expect(step.keyCheckpointsKo?.length, `${form.id}#${step.stepNumber} checkpointsKo`).toBeGreaterThan(0);
+        if (step.secondaryTechniqueId) {
+          expect(step.secondaryTechniqueZh?.trim().length, `${form.id}#${step.stepNumber} secZh`).toBeGreaterThan(0);
+          expect(step.secondaryTechniqueKo?.trim().length, `${form.id}#${step.stepNumber} secKo`).toBeGreaterThan(0);
+        }
         for (const err of step.commonErrors) {
           expect(err.descZh?.trim().length).toBeGreaterThan(0);
           expect(err.descKo?.trim().length).toBeGreaterThan(0);
         }
       }
     }
+    expect(totalSteps).toBe(404);
   });
 
   it('populates complete ZH & KO localization on Codex, Rules, Referee Scenarios, Simsa Exams, and Daily Quests', () => {

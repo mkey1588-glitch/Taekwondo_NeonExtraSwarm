@@ -36,6 +36,7 @@ import {
   getTechniqueThumbnail3D,
   mirrorPose,
   validatePoseFinite,
+  verifySkinnedMeshWeights,
 } from '../index';
 
 describe('Humanoid3D Pose Math & Forward Kinematics', () => {
@@ -360,6 +361,110 @@ describe('v3.0 3D Technique Demo Video Poses & Single-Context Thumbnail Baker', 
     const batch = await bakeTechniqueThumbnails3D([{ id: 'ap-kubi' }, { id: 'dollyeo-chagi' }]);
     expect(typeof batch).toBe('object');
     disposeThumbnailBaker();
+  });
+});
+
+describe('v4.0 True Continuous THREE.SkinnedMesh, Skeleton Weights & Expressive Face Rig', () => {
+  it('constructs continuous THREE.SkinnedMesh garments with normalized skinWeights (sum = 1.0 ± 1e-4) and outward normals', () => {
+    for (const mode of ['poomsae', 'kyorugi'] as const) {
+      const rig = createTaekwondoHumanoid({
+        mode,
+        corner: mode === 'kyorugi' ? 'chung' : undefined,
+        beltPrimary: '#111827',
+        danBars: 5,
+        collarStyle: 'black',
+      });
+
+      expect(rig.isSkinned).toBe(true);
+      expect(rig.skeleton).toBeInstanceOf(THREE.Skeleton);
+      expect(rig.skeleton.bones.length).toBeGreaterThanOrEqual(24);
+
+      const skinnedMeshes: THREE.SkinnedMesh[] = [];
+      rig.root.traverse((obj) => {
+        if ((obj as THREE.SkinnedMesh).isSkinnedMesh) {
+          skinnedMeshes.push(obj as THREE.SkinnedMesh);
+        }
+      });
+      // Jacket + Trousers + Skinned Forearms/Ankles
+      expect(skinnedMeshes.length).toBeGreaterThanOrEqual(3);
+
+      for (const sm of skinnedMeshes) {
+        const audit = verifySkinnedMeshWeights(sm, 1e-4);
+        expect(audit.vertexCount, `${sm.name} vertex count`).toBeGreaterThan(100);
+        expect(audit.valid, `${sm.name} maxWeightError=${audit.maxWeightError}`).toBe(true);
+        expect(audit.maxWeightError).toBeLessThanOrEqual(1e-4);
+
+        // Verify computed vertex normals are finite and unit-length (no degenerate or NaN geometry!)
+        const normAttr = sm.geometry.getAttribute('normal');
+        expect(normAttr).toBeDefined();
+        for (let i = 0; i < normAttr.count; i += 17) {
+          const len = Math.hypot(normAttr.getX(i), normAttr.getY(i), normAttr.getZ(i));
+          expect(Number.isFinite(len)).toBe(true);
+          expect(len).toBeGreaterThan(0.5);
+        }
+      }
+
+      // Exercise dynamic facial expressions cleanly (focused, kihap shout, effort, hit)
+      const openMouthNode = rig.root.getObjectByName('expr_open_mouth');
+      expect(openMouthNode).toBeDefined();
+      rig.setExpression('focused', 0);
+      expect(openMouthNode?.visible).toBe(false);
+      rig.setExpression('kihap', 1.0);
+      expect(openMouthNode?.visible).toBe(true);
+      rig.setExpression('effort', 0.8);
+      expect(openMouthNode?.visible).toBe(true);
+      rig.setExpression('hit', 0.9);
+      expect(openMouthNode?.visible).toBe(true);
+      rig.setExpression('focused', 0);
+      expect(openMouthNode?.visible).toBe(false);
+
+      // Verify zero-NaN deformation under extreme 180° Axe Kick & Jumping Side Kick
+      rig.applyPose(getKyorugiFighterPose3D({ action: 'naeryeo-chagi', phase: 0.36 }), 1 / 60);
+      rig.applyPose(
+        getPoomsaeStepPose3D({ stanceId: 'ap-kubi', techniqueId: 'twieo-yeop-chagi', handOrFoot: 'right' }, 0.54),
+        1 / 60
+      );
+      const footWorld = rig.getJointWorldPosition('toeTipR');
+      expect(Number.isFinite(footWorld.x) && Number.isFinite(footWorld.y) && Number.isFinite(footWorld.z)).toBe(true);
+
+      rig.dispose();
+    }
+  });
+
+  it('synthesizes finite authentic 3D poses for ALL 13 High-Dan signature techniques (Pyongwon -> Ilyeo)', () => {
+    const highDanTechs = [
+      'meongye-chigi',
+      'palkup-ollyeo-chigi',
+      'hechyeo-santeul-makgi',
+      'hwangso-makgi',
+      'bawi-milgi',
+      'sonbadak-geodeureo-makgi',
+      'nalgae-pyeogi',
+      'sosum-jireugi',
+      'taesan-milgi',
+      'sonnal-deung-hechyeo-makgi',
+      'jageun-doltzeogi',
+      'otgeoreo-olgul-makgi',
+      'twieo-yeop-chagi',
+    ];
+
+    for (const techId of highDanTechs) {
+      for (const phase of [0.0, 0.35, 0.65, 1.0]) {
+        const pose = getPoomsaeStepPose3D(
+          { stanceId: 'ap-kubi', techniqueId: techId, handOrFoot: 'left', isKihap: phase > 0.5 },
+          phase
+        );
+        const check = validatePoseFinite(pose);
+        expect(check.valid, `High-Dan ${techId} phase=${phase}`).toBe(true);
+      }
+    }
+
+    // Verify jumping side kick actually achieves midair elevation!
+    const jumpSide = getPoomsaeStepPose3D(
+      { stanceId: 'ap-kubi', techniqueId: 'twieo-yeop-chagi', handOrFoot: 'right' },
+      0.54
+    );
+    expect(jumpSide.pelvisPos[1]).toBeGreaterThan(1.15);
   });
 });
 

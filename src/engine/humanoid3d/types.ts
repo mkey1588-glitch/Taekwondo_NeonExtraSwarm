@@ -3,6 +3,7 @@ import type {
   BlockZone,
   CombatMoveId,
   Corner,
+  FacialExpression,
   FeintId,
   FootworkId,
   HandOrFoot,
@@ -12,6 +13,8 @@ import type {
   StepTempo,
   TargetZone,
 } from '../../types/taekwondo';
+
+export type { FacialExpression };
 
 /* -------------------------------------------------------------------------- */
 /*  Core 3D Anatomical Rig Types                                              */
@@ -177,8 +180,11 @@ export type JointName =
 export interface HumanoidRigController {
   readonly root: THREE.Group;
   readonly mode: 'poomsae' | 'kyorugi';
+  readonly isSkinned: boolean;
+  readonly skeleton: THREE.Skeleton;
   applyPose: (pose: HumanoidPose3D, dt?: number) => void;
   setBelt: (belt: BeltAppearanceUpdate) => void;
+  setExpression: (expr: FacialExpression, intensity?: number) => void;
   triggerHitFlash: (zone: 'head' | 'body', intensity?: number) => void;
   getJointWorldPosition: (joint: JointName | string, target?: THREE.Vector3) => THREE.Vector3;
   dispose: () => void;

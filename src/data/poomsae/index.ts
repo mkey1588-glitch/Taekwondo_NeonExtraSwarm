@@ -74,6 +74,15 @@ export const CANONICAL_TECHNIQUE_IDS = [
   'santeul-makgi',
   'sonnal-arae-hechyeo-makgi',
   'tongmilgi',
+  'hechyeo-santeul-makgi',
+  'hwangso-makgi',
+  'bawi-milgi',
+  'sonbadak-geodeureo-makgi',
+  'nalgae-pyeogi',
+  'taesan-milgi',
+  'sonnal-deung-hechyeo-makgi',
+  'jageun-doltzeogi',
+  'otgeoreo-olgul-makgi',
   // Punches & Thrusts (Jireugi)
   'momtong-jireugi',
   'olgul-jireugi',
@@ -83,6 +92,7 @@ export const CANONICAL_TECHNIQUE_IDS = [
   'jechin-dujumeok-jireugi',
   'pyeonsonkkeut-sewo-jireugi',
   'pyeonsonkkeut-arae-jireugi',
+  'sosum-jireugi',
   // Strikes (Chigi)
   'sonnal-mok-chigi',
   'jebipoom-mok-chigi',
@@ -92,6 +102,8 @@ export const CANONICAL_TECHNIQUE_IDS = [
   'palkup-dollyeo-chigi',
   'palkup-pyojeok-chigi',
   'palkup-yeop-chigi',
+  'palkup-ollyeo-chigi',
+  'meongye-chigi',
   'mureup-chigi',
   'agwison-kaljaebi',
   'keun-doltzeogi',
@@ -104,6 +116,7 @@ export const CANONICAL_TECHNIQUE_IDS = [
   'dubal-dangsang-ap-chagi',
   'pyojeok-chagi',
   'dwit-chagi',
+  'twieo-yeop-chagi',
 ] as const;
 
 export type CanonicalTechniqueId = (typeof CANONICAL_TECHNIQUE_IDS)[number];

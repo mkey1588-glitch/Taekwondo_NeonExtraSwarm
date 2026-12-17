@@ -3,6 +3,7 @@ import {
   HUMAN_RIG_METRICS,
   type BeltAppearanceUpdate,
   type DobokCollarStyle,
+  type FacialExpression,
   type HandPose,
   type HumanoidAppearanceConfig,
   type HumanoidPose3D,
@@ -16,6 +17,7 @@ import {
   createHoguPbrTextures,
 } from './dobokTextures';
 import { clamp } from './poseMath';
+import { buildSkinnedDobokSkeletonAndMeshes } from './skinnedDobokBuilder';
 
 /* -------------------------------------------------------------------------- */
 /*  Sculpted Lathe Geometry Helper                                            */
@@ -47,7 +49,6 @@ function buildArticulatedHand(
   group: THREE.Group;
   setHandPose: (pose: HandPose) => void;
 } {
-  // Left hand sits at +X (medial thumb faces -X = -sgn); right hand sits at -X (medial thumb faces +X = -sgn)
   const sgn = side === 'left' ? 1 : -1;
   const group = new THREE.Group();
   const track = <T extends THREE.BufferGeometry>(g: T): T => {
@@ -55,7 +56,7 @@ function buildArticulatedHand(
     return g;
   };
 
-  // --- 1. FIST (Jumeok) — Flat Kukkiwon striking knuckle plane + tucked thumb ---
+  // --- 1. FIST (Jumeok) ---
   const fistGroup = new THREE.Group();
   const metacarpal = new THREE.Mesh(track(new THREE.CapsuleGeometry(0.032, 0.034, 8, 12)), skinMat);
   metacarpal.scale.set(1.12, 1.0, 0.82);
@@ -63,14 +64,12 @@ function buildArticulatedHand(
   metacarpal.castShadow = true;
   fistGroup.add(metacarpal);
 
-  // Sculpted flat striking knuckle ridge (index + middle prime contact plane!)
   const knuckleBar = new THREE.Mesh(track(new THREE.CapsuleGeometry(0.017, 0.044, 6, 12)), skinMat);
   knuckleBar.rotation.z = Math.PI * 0.5;
   knuckleBar.position.set(0, -0.068, 0.016);
   knuckleBar.castShadow = true;
   fistGroup.add(knuckleBar);
 
-  // Curled proximal fingers tucked snugly into palm
   const curledFingers = new THREE.Mesh(
     track(new THREE.CapsuleGeometry(0.015, 0.042, 6, 10)),
     skinShadeMat
@@ -79,14 +78,13 @@ function buildArticulatedHand(
   curledFingers.position.set(0, -0.056, 0.030);
   fistGroup.add(curledFingers);
 
-  // Wrapped Kukkiwon thumb locked tightly across middle phalanges
   const fistThumb = new THREE.Mesh(track(new THREE.CapsuleGeometry(0.0125, 0.034, 6, 10)), skinMat);
   fistThumb.rotation.z = sgn * 1.18;
   fistThumb.rotation.x = 0.22;
   fistThumb.position.set(-sgn * 0.022, -0.048, 0.038);
   fistGroup.add(fistThumb);
 
-  // --- 2. KNIFEHAND (Sonnal) — Razor-aligned blade edge + tightly bent thumb ---
+  // --- 2. KNIFEHAND (Sonnal) ---
   const knifeGroup = new THREE.Group();
   const knifePalm = new THREE.Mesh(track(new THREE.CapsuleGeometry(0.015, 0.056, 6, 12)), skinMat);
   knifePalm.scale.set(0.88, 1.0, 2.35);
@@ -94,7 +92,6 @@ function buildArticulatedHand(
   knifePalm.castShadow = true;
   knifeGroup.add(knifePalm);
 
-  // Sleek aligned 4-finger blade (slightly tapered toward fingertips)
   const knifeFingers = new THREE.Mesh(
     track(new THREE.CapsuleGeometry(0.0105, 0.064, 6, 12)),
     skinMat
@@ -104,7 +101,6 @@ function buildArticulatedHand(
   knifeFingers.castShadow = true;
   knifeGroup.add(knifeFingers);
 
-  // Bent Kukkiwon thumb pressed tightly against palm edge
   const knifeThumb = new THREE.Mesh(
     track(new THREE.CapsuleGeometry(0.0105, 0.032, 6, 8)),
     skinShadeMat
@@ -113,7 +109,7 @@ function buildArticulatedHand(
   knifeThumb.position.set(-sgn * 0.011, -0.044, 0.035);
   knifeGroup.add(knifeThumb);
 
-  // --- 3. SPEARHAND (Pyeonsonkkeut) — Extended rigid vertical fingertips ---
+  // --- 3. SPEARHAND (Pyeonsonkkeut) ---
   const spearGroup = new THREE.Group();
   const spearPalm = new THREE.Mesh(track(new THREE.CapsuleGeometry(0.015, 0.054, 6, 12)), skinMat);
   spearPalm.scale.set(2.35, 1.0, 0.85);
@@ -138,7 +134,7 @@ function buildArticulatedHand(
   spearThumb.position.set(-sgn * 0.022, -0.050, 0.014);
   spearGroup.add(spearThumb);
 
-  // --- 4. PALM STRIKE (Batangson) — Prominent palm heel + flexed-back fingers ---
+  // --- 4. PALM STRIKE (Batangson) ---
   const palmGroup = new THREE.Group();
   const palmHeel = new THREE.Mesh(track(new THREE.SphereGeometry(0.038, 14, 12)), skinMat);
   palmHeel.scale.set(1.06, 0.88, 0.78);
@@ -180,7 +176,6 @@ function buildArticulatedHand(
 
   group.add(fistGroup, knifeGroup, spearGroup, palmGroup, openGroup);
 
-  // Kyorugi WT padded hand protector mitten
   if (isKyorugi) {
     const gloveShell = new THREE.Mesh(
       track(new THREE.CapsuleGeometry(0.042, 0.036, 8, 14)),
@@ -214,7 +209,7 @@ function buildArticulatedHand(
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Main Refined Sculpted 3D Taekwondo Humanoid Builder (v3.0 AAA)            */
+/*  Main v4.0 True Continuous SkinnedMesh Taekwondo Humanoid Builder          */
 /* -------------------------------------------------------------------------- */
 
 export function createTaekwondoHumanoid(
@@ -237,7 +232,7 @@ export function createTaekwondoHumanoid(
     return m;
   };
 
-  // --- Procedural PBR Materials (Woven Dobok, Quilted Hogu, Warm Natural Skin & Hair) ---
+  // --- 1. Procedural Woven Cotton Dobok & Quilted Hogu PBR Materials ---
   const dobokPbr = createDobokPbrTextures();
   disposables.push(dobokPbr.dispose);
 
@@ -250,16 +245,18 @@ export function createTaekwondoHumanoid(
       roughnessMap: dobokPbr.roughnessMap,
       roughness: 0.86,
       metalness: 0.01,
+      side: THREE.DoubleSide,
     })
   );
 
-  const dobokInnerShadeMat = trackMat(
+  const dobokTrouserMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0xe9edf5,
+      color: 0xf3f5fa,
       map: dobokPbr.map,
       bumpMap: dobokPbr.bumpMap,
-      bumpScale: 0.004,
-      roughness: 0.90,
+      bumpScale: 0.0042,
+      roughnessMap: dobokPbr.roughnessMap,
+      roughness: 0.88,
       metalness: 0.01,
     })
   );
@@ -268,43 +265,64 @@ export function createTaekwondoHumanoid(
   const skinMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: baseSkinColor,
-      roughness: 0.62,
+      roughness: 0.60,
       metalness: 0.02,
     })
   );
   const skinShadeMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: baseSkinColor.clone().multiplyScalar(0.90),
-      roughness: 0.68,
+      roughness: 0.66,
       metalness: 0.02,
     })
   );
   const lipMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: baseSkinColor.clone().lerp(new THREE.Color('#b66f5d'), 0.45),
-      roughness: 0.58,
+      roughness: 0.56,
       metalness: 0.02,
+    })
+  );
+  const mouthCavityMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x3b151a,
+      roughness: 0.85,
+      metalness: 0.0,
+    })
+  );
+  const teethMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xf5f2ec,
+      roughness: 0.35,
+      metalness: 0.05,
     })
   );
 
   const hairMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: new THREE.Color(config.hairColor ?? '#1c1d24'),
+      color: new THREE.Color(config.hairColor ?? '#1b1d25'),
+      roughness: 0.76,
+      metalness: 0.06,
+    })
+  );
+  const hairHighlightMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: new THREE.Color(config.hairColor ?? '#1b1d25').offsetHSL(0, 0, 0.045),
       roughness: 0.72,
       metalness: 0.08,
     })
   );
   const browMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: new THREE.Color(config.hairColor ?? '#24201f'),
-      roughness: 0.75,
+      color: new THREE.Color(config.hairColor ?? '#221e1d'),
+      roughness: 0.74,
       metalness: 0.04,
     })
   );
   const scleraMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xf4f1eb,
-      roughness: 0.35,
+      roughness: 0.34,
       metalness: 0.0,
     })
   );
@@ -316,7 +334,7 @@ export function createTaekwondoHumanoid(
     })
   );
 
-  // Dynamic Kukkiwon V-neck collar lapels (White / Poom Split / Black Dan)
+  // Dynamic Kukkiwon V-neck collar lapels
   const collarMatLeft = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xf7f8fc,
@@ -338,7 +356,7 @@ export function createTaekwondoHumanoid(
     })
   );
 
-  // Dynamic Belt Fabric Textures
+  // Dynamic Belt Fabric Materials
   let beltWrapTex = createBeltFabricTexture({
     primary: config.beltPrimary,
     secondary: config.beltSecondary,
@@ -371,7 +389,7 @@ export function createTaekwondoHumanoid(
     })
   );
 
-  // Kyorugi Olympic Protective Gear Materials
+  // Kyorugi Gear Materials
   const cornerHex = corner === 'chung' ? 0x1258e8 : 0xd92638;
   const hoguPbr = isKyorugi ? createHoguPbrTextures(corner) : null;
   if (hoguPbr) disposables.push(hoguPbr.dispose);
@@ -433,7 +451,6 @@ export function createTaekwondoHumanoid(
       collarMatLeft.color.setHex(0x161922);
       collarMatRight.color.setHex(0x161922);
     } else if (style === 'poom') {
-      // Authentic Kukkiwon Poom collar: red on right / black on left split
       collarMatLeft.color.setHex(0x161922);
       collarMatRight.color.setHex(0xdc2626);
     } else {
@@ -443,98 +460,54 @@ export function createTaekwondoHumanoid(
   };
   applyCollarStyle(config.collarStyle ?? 'white');
 
-  // --- Root & Joint Node Registry (Matches HUMAN_RIG_METRICS 1:1) ---
-  const root = new THREE.Group();
-  root.name = isKyorugi ? `taekwondo-kyorugi-${corner}` : 'taekwondo-poomsae-athlete';
-
-  const jointNodes: Partial<Record<JointName, THREE.Object3D>> = {};
-  const makeJoint = (name: JointName, order: THREE.EulerOrder, pos: Vec3Tuple): THREE.Group => {
-    const g = new THREE.Group();
-    g.name = `joint_${name}`;
-    g.rotation.order = order;
-    g.position.set(pos[0], pos[1], pos[2]);
-    jointNodes[name] = g;
-    return g;
-  };
-
   /* ---------------------------------------------------------------------- */
-  /*  1. PELVIS, FLARED DOBOK SKIRT PANELS & 4-SEGMENT DRAPING BELT         */
+  /*  2. BUILD TRUE CONTINUOUS SKINNEDMESH DOBOK & 26-BONE SKELETON         */
   /* ---------------------------------------------------------------------- */
 
-  const pelvis = makeJoint('pelvis', 'YXZ', [0, M.PELVIS_STAND_Y, 0]);
-  root.add(pelvis);
+  const skinned = buildSkinnedDobokSkeletonAndMeshes({
+    name: isKyorugi ? `taekwondo-kyorugi-${corner}` : 'taekwondo-poomsae-athlete',
+    dobokMat,
+    dobokTrouserMat,
+    skinMat,
+    isKyorugi,
+    darkAnkleMat: darkTrimMat,
+  });
+  for (const g of skinned.geometries) geometries.push(g);
 
-  // Smooth tailored pelvic trouser core
-  const pelvisCoreGeo = trackGeo(
-    latheFromProfile(
-      [
-        [0.01, -0.095],
-        [0.142, -0.082],
-        [0.156, -0.025],
-        [0.146, 0.045],
-        [0.136, 0.112],
-        [0.01, 0.116],
-      ],
-      26
-    )
-  );
-  const pelvisMesh = new THREE.Mesh(pelvisCoreGeo, dobokMat);
-  pelvisMesh.scale.set(1.06, 1.0, 0.78);
-  pelvisMesh.castShadow = true;
-  pelvisMesh.receiveShadow = true;
-  pelvis.add(pelvisMesh);
+  const { root, skeleton, bones, jointNodes } = skinned;
 
-  // Tailored Flared Dobok Jacket Skirt (Front + Back vented drape panels moving with pelvis!)
-  const skirtFrontGeo = trackGeo(
-    new THREE.CylinderGeometry(0.152, 0.192, 0.21, 18, 1, false, -Math.PI * 0.42, Math.PI * 0.84)
-  );
-  const skirtFront = new THREE.Mesh(skirtFrontGeo, dobokMat);
-  skirtFront.scale.set(1.06, 1.0, 0.84);
-  skirtFront.position.set(0, -0.068, 0.008);
-  skirtFront.castShadow = true;
-  skirtFront.receiveShadow = true;
-  pelvis.add(skirtFront);
+  /* ---------------------------------------------------------------------- */
+  /*  3. 3D WRAPPED BELT, SQUARE KNOT & 4-SEGMENT DRAPING PHYSICS TAILS     */
+  /* ---------------------------------------------------------------------- */
 
-  const skirtBackGeo = trackGeo(
-    new THREE.CylinderGeometry(0.152, 0.192, 0.21, 18, 1, false, Math.PI * 0.58, Math.PI * 0.84)
-  );
-  const skirtBack = new THREE.Mesh(skirtBackGeo, dobokInnerShadeMat);
-  skirtBack.scale.set(1.06, 1.0, 0.84);
-  skirtBack.position.set(0, -0.068, -0.006);
-  skirtBack.castShadow = true;
-  skirtBack.receiveShadow = true;
-  pelvis.add(skirtBack);
-
-  // 3D Double-Wrapped Martial Arts Belt around Waist (snug beveled thickness)
   const beltWrapGeo = trackGeo(
     latheFromProfile(
       [
-        [0.148, 0.018],
-        [0.164, 0.024],
-        [0.167, 0.048],
-        [0.164, 0.072],
-        [0.148, 0.078],
+        [0.150, 0.016],
+        [0.167, 0.023],
+        [0.171, 0.048],
+        [0.167, 0.073],
+        [0.150, 0.080],
       ],
-      28
+      30
     )
   );
   const beltWrap = new THREE.Mesh(beltWrapGeo, beltWrapMat);
   beltWrap.scale.set(1.06, 1.0, 0.82);
   beltWrap.castShadow = true;
   beltWrap.receiveShadow = true;
-  pelvis.add(beltWrap);
+  bones.pelvis.add(beltWrap);
 
-  // Layered 3D Martial Arts Square Knot (Ti-maedeup)
   const knotGroup = new THREE.Group();
-  knotGroup.position.set(0, 0.048, 0.140);
-  pelvis.add(knotGroup);
+  knotGroup.position.set(0, 0.048, 0.143);
+  bones.pelvis.add(knotGroup);
 
   const knotCore = new THREE.Mesh(
-    trackGeo(new THREE.CapsuleGeometry(0.026, 0.024, 6, 12)),
+    trackGeo(new THREE.CapsuleGeometry(0.026, 0.025, 6, 12)),
     beltWrapMat
   );
   knotCore.rotation.z = Math.PI * 0.5;
-  knotCore.scale.set(1.0, 1.05, 0.78);
+  knotCore.scale.set(1.0, 1.06, 0.78);
   knotCore.castShadow = true;
   knotGroup.add(knotCore);
 
@@ -547,7 +520,6 @@ export function createTaekwondoHumanoid(
   knotCross.scale.set(1.05, 1.0, 0.65);
   knotGroup.add(knotCross);
 
-  // Dual 4-Segment Smoothly Curved Draping Belt Tails!
   const tailSegLen = 0.088;
   const tailUpperGeo = trackGeo(new THREE.BoxGeometry(0.046, tailSegLen, 0.010));
   const tailTipGeo = trackGeo(new THREE.BoxGeometry(0.048, tailSegLen + 0.012, 0.009));
@@ -578,180 +550,103 @@ export function createTaekwondoHumanoid(
   const beltTailR = buildBeltTailChain(-1);
 
   /* ---------------------------------------------------------------------- */
-  /*  2. ATHLETIC SPINE, SEAMLESS TAILORED DOBOK CHEST & QUILTED PSS HOGU   */
+  /*  4. FLUSH KOREAN V-NECK CROSSOVER LAPELS & KYORUGI QUILTED PSS HOGU    */
   /* ---------------------------------------------------------------------- */
 
-  const spineLower = makeJoint('spineLower', 'YXZ', [0, M.SPINE_LOWER_Y, 0]);
-  pelvis.add(spineLower);
-
-  const waistTorsoGeo = trackGeo(
-    latheFromProfile(
-      [
-        [0.142, -0.024],
-        [0.148, 0.055],
-        [0.160, 0.145],
-        [0.165, 0.172],
-      ],
-      24
-    )
-  );
-  const waistTorso = new THREE.Mesh(waistTorsoGeo, dobokMat);
-  waistTorso.scale.set(1.06, 1.0, 0.78);
-  waistTorso.castShadow = true;
-  waistTorso.receiveShadow = true;
-  spineLower.add(waistTorso);
-
-  const spineUpper = makeJoint('spineUpper', 'YXZ', [0, M.SPINE_UPPER_Y, 0]);
-  spineLower.add(spineUpper);
-
-  const hoguCenter = makeJoint('hoguCenter', 'YXZ', [0, 0.08, 0.12]);
-  spineUpper.add(hoguCenter);
-
-  const ribcageGeo = trackGeo(
-    latheFromProfile(
-      [
-        [0.158, -0.028],
-        [0.176, 0.058],
-        [0.192, 0.142],
-        [0.184, 0.198],
-      ],
-      26
-    )
-  );
-  const ribcage = new THREE.Mesh(ribcageGeo, dobokMat);
-  ribcage.scale.set(1.10, 1.0, 0.76);
-  ribcage.castShadow = true;
-  ribcage.receiveShadow = true;
-  spineUpper.add(ribcage);
-
-  // Kyorugi Sculpted Contoured Quilted Wrap-Around Electronic PSS Hogu (ZERO boxy corners!)
-  if (isKyorugi) {
-    const hoguGroup = new THREE.Group();
-    hoguGroup.name = 'pss_hogu';
-    spineUpper.add(hoguGroup);
-
-    // Single continuous sculpted quilted armor vest curving smoothly around chest & rib flanks
-    const hoguVestGeo = trackGeo(
-      latheFromProfile(
-        [
-          [0.178, -0.175],
-          [0.190, -0.11],
-          [0.198, -0.02],
-          [0.205, 0.09],
-          [0.202, 0.185],
-          [0.188, 0.235],
-        ],
-        28
-      )
-    );
-    const hoguVest = new THREE.Mesh(hoguVestGeo, hoguMat);
-    hoguVest.scale.set(1.08, 1.0, 0.84);
-    hoguVest.position.set(0, 0.025, 0.008);
-    hoguVest.castShadow = true;
-    hoguVest.receiveShadow = true;
-    hoguGroup.add(hoguVest);
-
-    // Smooth curved Olympic Hogu shoulder harness arches + crisp white piping
-    for (const side of [-1, 1]) {
-      const shoulderStrap = new THREE.Mesh(
-        trackGeo(new THREE.TorusGeometry(0.090, 0.022, 10, 20, Math.PI)),
-        hoguSolidMat
-      );
-      shoulderStrap.rotation.y = Math.PI * 0.5;
-      shoulderStrap.position.set(side * 0.148, 0.228, 0.0);
-      shoulderStrap.castShadow = true;
-      hoguGroup.add(shoulderStrap);
-
-      const strapTrim = new THREE.Mesh(
-        trackGeo(new THREE.TorusGeometry(0.094, 0.007, 8, 18, Math.PI)),
-        guardWhiteMat
-      );
-      strapTrim.rotation.y = Math.PI * 0.5;
-      strapTrim.position.set(side * 0.168, 0.228, 0.0);
-      hoguGroup.add(strapTrim);
-    }
-
-    // Back tie-strap laces
-    for (let i = 0; i < 3; i++) {
-      const lace = new THREE.Mesh(
-        trackGeo(new THREE.CapsuleGeometry(0.007, 0.125, 4, 8)),
-        guardWhiteMat
-      );
-      lace.rotation.z = Math.PI * 0.5;
-      lace.position.set(0, -0.06 + i * 0.105, -0.162);
-      hoguGroup.add(lace);
-    }
-  }
-
-  const chest = makeJoint('chest', 'YXZ', [0, M.CHEST_Y, 0]);
-  spineUpper.add(chest);
-
-  // Broad, athletic, seamlessly tapered shoulder-yoke torso (eliminates detached ball joints!)
-  const upperChestGeo = trackGeo(
-    latheFromProfile(
-      [
-        [0.180, -0.032],
-        [0.198, 0.032],
-        [0.194, 0.082],
-        [0.156, 0.114],
-        [0.082, 0.130],
-        [0.056, 0.132],
-      ],
-      28
-    )
-  );
-  const upperChest = new THREE.Mesh(upperChestGeo, dobokMat);
-  upperChest.scale.set(1.18, 1.0, 0.72);
-  upperChest.castShadow = true;
-  upperChest.receiveShadow = true;
-  chest.add(upperChest);
-
-  // Subtle sternum skin V inside open Korean Dobok neckline
   const vNeckSkin = new THREE.Mesh(
-    trackGeo(new THREE.ConeGeometry(0.056, 0.145, 8)),
+    trackGeo(new THREE.ConeGeometry(0.058, 0.148, 10)),
     skinMat
   );
   vNeckSkin.rotation.x = Math.PI;
   vNeckSkin.scale.set(1.0, 1.0, 0.28);
-  vNeckSkin.position.set(0, 0.070, 0.132);
-  chest.add(vNeckSkin);
+  vNeckSkin.position.set(0, 0.068, 0.136);
+  bones.chest.add(vNeckSkin);
 
-  // Flush Contoured Korean V-Neck Crossover Lapels (깃) — curved closely along chest!
-  const lapelGeo = trackGeo(new THREE.CapsuleGeometry(0.015, 0.175, 6, 12));
+  const lapelGeo = trackGeo(new THREE.CapsuleGeometry(0.0155, 0.180, 6, 12));
   const lapelLeft = new THREE.Mesh(lapelGeo, collarMatLeft);
-  lapelLeft.scale.set(1.18, 1.0, 0.42);
-  lapelLeft.position.set(0.038, 0.042, 0.142);
+  lapelLeft.scale.set(1.20, 1.0, 0.42);
+  lapelLeft.position.set(0.039, 0.042, 0.146);
   lapelLeft.rotation.z = -0.34;
-  lapelLeft.rotation.x = -0.12;
+  lapelLeft.rotation.x = -0.11;
   lapelLeft.castShadow = true;
-  chest.add(lapelLeft);
+  bones.chest.add(lapelLeft);
 
   const lapelRight = new THREE.Mesh(lapelGeo, collarMatRight);
-  lapelRight.scale.set(1.18, 1.0, 0.42);
-  lapelRight.position.set(-0.038, 0.042, 0.139); // Subtle realistic left-over-right crossover!
+  lapelRight.scale.set(1.20, 1.0, 0.42);
+  lapelRight.position.set(-0.039, 0.042, 0.143);
   lapelRight.rotation.z = 0.34;
-  lapelRight.rotation.x = -0.12;
+  lapelRight.rotation.x = -0.11;
   lapelRight.castShadow = true;
-  chest.add(lapelRight);
+  bones.chest.add(lapelRight);
 
-  // Back V-neck collar wrap smoothly hugging base of neck
   const backCollar = new THREE.Mesh(
-    trackGeo(new THREE.TorusGeometry(0.074, 0.015, 10, 22, Math.PI * 1.18)),
+    trackGeo(new THREE.TorusGeometry(0.078, 0.015, 10, 22, Math.PI * 1.18)),
     collarMatLeft
   );
   backCollar.rotation.x = Math.PI * 0.52;
   backCollar.rotation.z = Math.PI * 0.91;
   backCollar.position.set(0, 0.120, -0.008);
-  chest.add(backCollar);
+  bones.chest.add(backCollar);
+
+  if (isKyorugi) {
+    const hoguGroup = new THREE.Group();
+    hoguGroup.name = 'pss_hogu';
+    bones.spineUpper.add(hoguGroup);
+
+    const hoguVestGeo = trackGeo(
+      latheFromProfile(
+        [
+          [0.186, -0.175],
+          [0.198, -0.105],
+          [0.208, -0.015],
+          [0.214, 0.095],
+          [0.210, 0.188],
+          [0.194, 0.238],
+        ],
+        30
+      )
+    );
+    const hoguVest = new THREE.Mesh(hoguVestGeo, hoguMat);
+    hoguVest.scale.set(1.08, 1.0, 0.82);
+    hoguVest.position.set(0, 0.025, 0.008);
+    hoguVest.castShadow = true;
+    hoguVest.receiveShadow = true;
+    hoguGroup.add(hoguVest);
+
+    for (const side of [-1, 1]) {
+      const shoulderStrap = new THREE.Mesh(
+        trackGeo(new THREE.TorusGeometry(0.094, 0.022, 10, 20, Math.PI)),
+        hoguSolidMat
+      );
+      shoulderStrap.rotation.y = Math.PI * 0.5;
+      shoulderStrap.position.set(side * 0.152, 0.232, 0.0);
+      shoulderStrap.castShadow = true;
+      hoguGroup.add(shoulderStrap);
+
+      const strapTrim = new THREE.Mesh(
+        trackGeo(new THREE.TorusGeometry(0.098, 0.007, 8, 18, Math.PI)),
+        guardWhiteMat
+      );
+      strapTrim.rotation.y = Math.PI * 0.5;
+      strapTrim.position.set(side * 0.172, 0.232, 0.0);
+      hoguGroup.add(strapTrim);
+    }
+
+    for (let i = 0; i < 3; i++) {
+      const lace = new THREE.Mesh(
+        trackGeo(new THREE.CapsuleGeometry(0.007, 0.130, 4, 8)),
+        guardWhiteMat
+      );
+      lace.rotation.z = Math.PI * 0.5;
+      lace.position.set(0, -0.06 + i * 0.105, -0.168);
+      hoguGroup.add(lace);
+    }
+  }
 
   /* ---------------------------------------------------------------------- */
-  /*  3. REFINED SCULPTED HEAD, NATURAL ATHLETIC HAIR & VENTED HEADGEAR     */
+  /*  5. SCULPTED HEAD, FULL LAYERED KOREAN HAIR & EXPRESSIVE KIHAP FACE    */
   /* ---------------------------------------------------------------------- */
 
-  const neck = makeJoint('neck', 'YXZ', [0, M.NECK_Y, 0]);
-  chest.add(neck);
-
-  // Sternocleidomastoid tapered athletic neck
   const neckGeo = trackGeo(
     latheFromProfile(
       [
@@ -760,21 +655,14 @@ export function createTaekwondoHumanoid(
         [0.051, 0.066],
         [0.055, 0.104],
       ],
-      20
+      22
     )
   );
   const neckMesh = new THREE.Mesh(neckGeo, skinMat);
   neckMesh.castShadow = true;
   neckMesh.receiveShadow = true;
-  neck.add(neckMesh);
+  bones.neck.add(neckMesh);
 
-  const head = makeJoint('head', 'YXZ', [0, M.HEAD_Y, 0]);
-  neck.add(head);
-
-  const headTop = makeJoint('headTop', 'YXZ', [0, M.HEAD_CROWN_Y, 0]);
-  head.add(headTop);
-
-  // High-resolution sculpted athletic cranium + defined jawline + tapered chin
   const headGeo = trackGeo(
     latheFromProfile(
       [
@@ -789,139 +677,196 @@ export function createTaekwondoHumanoid(
         [0.050, 0.176],
         [0.003, 0.184],
       ],
-      32
+      34
     )
   );
   const headMesh = new THREE.Mesh(headGeo, skinMat);
   headMesh.scale.set(0.92, 1.0, 1.05);
   headMesh.castShadow = true;
   headMesh.receiveShadow = true;
-  head.add(headMesh);
+  bones.head.add(headMesh);
 
-  // Refined subtle nose bridge & rounded tip
   const noseBridge = new THREE.Mesh(
     trackGeo(new THREE.CapsuleGeometry(0.0085, 0.028, 6, 10)),
     skinShadeMat
   );
   noseBridge.position.set(0, 0.074, 0.088);
   noseBridge.rotation.x = -0.26;
-  head.add(noseBridge);
+  bones.head.add(noseBridge);
 
   const noseTip = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.010, 10, 8)), skinMat);
   noseTip.scale.set(1.12, 0.86, 0.92);
   noseTip.position.set(0, 0.060, 0.094);
-  head.add(noseTip);
+  bones.head.add(noseTip);
 
-  // Subtle calm athletic mouth contour
-  const mouth = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.0038, 0.024, 4, 8)), lipMat);
-  mouth.rotation.z = Math.PI * 0.5;
-  mouth.position.set(0, 0.030, 0.083);
-  head.add(mouth);
+  // --- Expressive Facial Rig Nodes (Brows, Eyes, Closed Mouth, Kihap Open Shout Mouth) ---
+  const closedMouth = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.0038, 0.024, 4, 8)), lipMat);
+  closedMouth.rotation.z = Math.PI * 0.5;
+  closedMouth.position.set(0, 0.030, 0.083);
+  bones.head.add(closedMouth);
 
-  // Refined almond eyes, natural irises, subtle eyebrows & sculpted ears (ZERO black face-stripe!)
-  for (const side of [-1, 1]) {
+  // Articulated Kihap / Effort Open-Mouth Group (visibly opens during Kihap shouts!)
+  const openMouthGroup = new THREE.Group();
+  openMouthGroup.name = 'expr_open_mouth';
+  openMouthGroup.position.set(0, 0.027, 0.082);
+  openMouthGroup.visible = false;
+  bones.head.add(openMouthGroup);
+
+  const mouthCavity = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.016, 12, 10)), mouthCavityMat);
+  mouthCavity.scale.set(1.15, 1.0, 0.42);
+  openMouthGroup.add(mouthCavity);
+
+  const upperTeeth = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.022, 0.006, 0.006)), teethMat);
+  upperTeeth.position.set(0, 0.007, 0.004);
+  openMouthGroup.add(upperTeeth);
+
+  const lowerLipRim = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.0155, 0.0032, 6, 14)), lipMat);
+  lowerLipRim.scale.set(1.15, 0.98, 0.5);
+  lowerLipRim.position.set(0, 0, 0.002);
+  openMouthGroup.add(lowerLipRim);
+
+  const browNodes: [THREE.Mesh, THREE.Mesh] = [] as unknown as [THREE.Mesh, THREE.Mesh];
+  const eyelidNodes: [THREE.Mesh, THREE.Mesh] = [] as unknown as [THREE.Mesh, THREE.Mesh];
+
+  for (const [idx, side] of ([-1, 1] as const).entries()) {
     const sclera = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.0088, 10, 8)), scleraMat);
     sclera.scale.set(1.38, 0.68, 0.45);
     sclera.position.set(side * 0.027, 0.087, 0.084);
     sclera.rotation.y = side * 0.16;
-    head.add(sclera);
+    bones.head.add(sclera);
 
     const iris = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.0054, 10, 8)), irisMat);
     iris.scale.set(1.0, 0.95, 0.48);
     iris.position.set(side * 0.027, 0.087, 0.087);
     iris.rotation.y = side * 0.16;
-    head.add(iris);
+    bones.head.add(iris);
 
-    const brow = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.0032, 0.022, 4, 8)), browMat);
+    // Subtle upper eyelid contour (flinches/squints during effort/hit!)
+    const eyelid = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.0028, 0.017, 4, 8)), skinShadeMat);
+    eyelid.rotation.z = Math.PI * 0.5;
+    eyelid.position.set(side * 0.027, 0.093, 0.087);
+    bones.head.add(eyelid);
+    eyelidNodes[idx] = eyelid;
+
+    const brow = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.0034, 0.024, 4, 8)), browMat);
     brow.rotation.z = Math.PI * 0.5 - side * 0.10;
     brow.position.set(side * 0.028, 0.102, 0.086);
-    head.add(brow);
+    bones.head.add(brow);
+    browNodes[idx] = brow;
 
     const ear = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.019, 10, 10)), skinShadeMat);
     ear.scale.set(0.42, 1.24, 0.72);
     ear.position.set(side * 0.080, 0.078, -0.006);
     ear.rotation.y = -side * 0.14;
-    head.add(ear);
+    bones.head.add(ear);
   }
 
-  // Natural Sculpted Layered Korean Athletic Hair (ONLY crown, back, temples & clean forehead fringe!)
-  // NOTE: In Three.js SphereGeometry, +Z (front face) is at phi = 0.5*PI; back (-Z) is at phi = 1.5*PI.
+  // --- Full Layered Natural Korean Athletic Hairstyle (Lower Natural Hairline, NOT Swim Cap!) ---
+  const hairGroup = new THREE.Group();
+  hairGroup.name = 'sculpted_korean_hair';
+  bones.head.add(hairGroup);
+
+  // Full voluminous crown dome sitting naturally lower on the skull
   const hairCrown = new THREE.Mesh(
-    trackGeo(new THREE.SphereGeometry(0.091, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.44)),
+    trackGeo(new THREE.SphereGeometry(0.096, 26, 18, 0, Math.PI * 2, 0, Math.PI * 0.49)),
     hairMat
   );
-  hairCrown.scale.set(0.95, 1.03, 1.08);
-  hairCrown.position.set(0, 0.102, -0.008);
-  hairCrown.rotation.x = -0.22;
+  hairCrown.scale.set(0.98, 1.04, 1.10);
+  hairCrown.position.set(0, 0.096, -0.008);
+  hairCrown.rotation.x = -0.18;
   hairCrown.castShadow = true;
-  head.add(hairCrown);
+  hairGroup.add(hairCrown);
 
-  // Back & side hair strictly covering phi ∈ [0.88π .. 2.12π] so it NEVER crosses the face!
+  // Full textured occiput & temple layers strictly covering back/sides (phi ∈ [0.85π .. 2.15π], NEVER crossing face!)
   const hairBackSides = new THREE.Mesh(
     trackGeo(
       new THREE.SphereGeometry(
-        0.088,
-        24,
-        14,
-        Math.PI * 0.88,
-        Math.PI * 1.24,
-        Math.PI * 0.28,
-        Math.PI * 0.44
+        0.092,
+        26,
+        16,
+        Math.PI * 0.85,
+        Math.PI * 1.30,
+        Math.PI * 0.24,
+        Math.PI * 0.48
       )
     ),
     hairMat
   );
-  hairBackSides.scale.set(0.95, 1.02, 1.07);
-  hairBackSides.position.set(0, 0.096, -0.010);
+  hairBackSides.scale.set(0.98, 1.03, 1.09);
+  hairBackSides.position.set(0, 0.092, -0.010);
   hairBackSides.castShadow = true;
-  head.add(hairBackSides);
+  hairGroup.add(hairBackSides);
 
-  // Clean cropped swept-front martial-arts bangs sitting well above eyebrows
-  const hairFringe = new THREE.Mesh(
-    trackGeo(new THREE.CapsuleGeometry(0.022, 0.072, 6, 12)),
+  // Natural tapered nape layer hugging back of neck
+  const hairNape = new THREE.Mesh(
+    trackGeo(new THREE.SphereGeometry(0.078, 18, 12, Math.PI * 1.05, Math.PI * 0.90, Math.PI * 0.45, Math.PI * 0.36)),
     hairMat
   );
-  hairFringe.rotation.z = Math.PI * 0.46;
-  hairFringe.rotation.x = 0.28;
-  hairFringe.scale.set(0.85, 1.0, 0.52);
-  hairFringe.position.set(0.004, 0.146, 0.068);
-  hairFringe.castShadow = true;
-  head.add(hairFringe);
+  hairNape.position.set(0, 0.056, -0.022);
+  hairGroup.add(hairNape);
 
-  // Tapered athletic sideburns just above & in front of ears
-  for (const side of [-1, 1]) {
-    const sideburn = new THREE.Mesh(
-      trackGeo(new THREE.CapsuleGeometry(0.010, 0.032, 4, 8)),
-      hairMat
+  // Layered Korean athletic side-parted textured bangs / fringe sweeping gracefully over upper forehead
+  const fringeLocks: Array<{ pos: Vec3Tuple; rot: Vec3Tuple; r: number; len: number; scaleZ: number; hi?: boolean }> = [
+    { pos: [-0.036, 0.132, 0.074], rot: [0.34, -0.28, 0.56], r: 0.018, len: 0.048, scaleZ: 0.56 },
+    { pos: [-0.012, 0.138, 0.079], rot: [0.32, -0.08, 0.42], r: 0.020, len: 0.054, scaleZ: 0.55, hi: true },
+    { pos: [0.016, 0.136, 0.078], rot: [0.30, 0.12, 0.28], r: 0.019, len: 0.052, scaleZ: 0.54 },
+    { pos: [0.042, 0.128, 0.070], rot: [0.28, 0.36, -0.32], r: 0.017, len: 0.046, scaleZ: 0.55, hi: true },
+    // Crown volume sweep lock
+    { pos: [-0.008, 0.168, 0.044], rot: [0.85, -0.12, 0.35], r: 0.026, len: 0.064, scaleZ: 0.58, hi: true },
+  ];
+  for (const lock of fringeLocks) {
+    const m = new THREE.Mesh(
+      trackGeo(new THREE.CapsuleGeometry(lock.r, lock.len, 6, 12)),
+      lock.hi ? hairHighlightMat : hairMat
     );
-    sideburn.scale.set(0.55, 1.0, 0.92);
-    sideburn.position.set(side * 0.078, 0.102, 0.014);
-    head.add(sideburn);
+    m.position.set(lock.pos[0], lock.pos[1], lock.pos[2]);
+    m.rotation.set(lock.rot[0], lock.rot[1], lock.rot[2]);
+    m.scale.set(0.95, 1.0, lock.scaleZ);
+    m.castShadow = true;
+    hairGroup.add(m);
   }
 
-  // Kyorugi Sculpted Vented Olympic Headgear (leaves refined sculpted face clearly visible!)
+  // Full sculpted temple & sideburn locks framing face cleanly in front of ears
+  for (const side of [-1, 1]) {
+    const templeSweep = new THREE.Mesh(
+      trackGeo(new THREE.CapsuleGeometry(0.016, 0.044, 6, 10)),
+      hairMat
+    );
+    templeSweep.scale.set(0.62, 1.0, 0.96);
+    templeSweep.position.set(side * 0.077, 0.106, 0.022);
+    templeSweep.rotation.x = 0.16;
+    hairGroup.add(templeSweep);
+
+    const sideburnTip = new THREE.Mesh(
+      trackGeo(new THREE.CapsuleGeometry(0.009, 0.028, 4, 8)),
+      hairMat
+    );
+    sideburnTip.scale.set(0.55, 1.0, 0.85);
+    sideburnTip.position.set(side * 0.077, 0.076, 0.016);
+    hairGroup.add(sideburnTip);
+  }
+
+  // Kyorugi Sculpted Vented Olympic Headgear
   if (isKyorugi) {
     const helmetGroup = new THREE.Group();
     helmetGroup.name = 'pss_headgear';
-    head.add(helmetGroup);
+    bones.head.add(helmetGroup);
 
-    // Dipped-foam crown & occipital shell
     const helmetCrown = new THREE.Mesh(
-      trackGeo(new THREE.SphereGeometry(0.112, 26, 18, 0, Math.PI * 2, 0, Math.PI * 0.56)),
+      trackGeo(new THREE.SphereGeometry(0.114, 26, 18, 0, Math.PI * 2, 0, Math.PI * 0.56)),
       headgearMat
     );
-    helmetCrown.scale.set(1.01, 1.04, 1.11);
+    helmetCrown.scale.set(1.01, 1.04, 1.12);
     helmetCrown.position.set(0, 0.100, -0.010);
     helmetCrown.rotation.x = -0.22;
     helmetCrown.castShadow = true;
     helmetCrown.receiveShadow = true;
     helmetGroup.add(helmetCrown);
 
-    // Back & temple dipped-foam wrap (strictly open across front face window!)
     const helmetBackWrap = new THREE.Mesh(
       trackGeo(
         new THREE.SphereGeometry(
-          0.110,
+          0.112,
           24,
           14,
           Math.PI * 0.82,
@@ -932,14 +877,13 @@ export function createTaekwondoHumanoid(
       ),
       headgearMat
     );
-    helmetBackWrap.scale.set(1.01, 1.02, 1.10);
+    helmetBackWrap.scale.set(1.01, 1.02, 1.11);
     helmetBackWrap.position.set(0, 0.092, -0.012);
     helmetBackWrap.castShadow = true;
     helmetGroup.add(helmetBackWrap);
 
-    // Contoured forehead bumper arch
     const browBumper = new THREE.Mesh(
-      trackGeo(new THREE.TorusGeometry(0.090, 0.022, 10, 20, Math.PI * 0.84)),
+      trackGeo(new THREE.TorusGeometry(0.092, 0.022, 10, 20, Math.PI * 0.84)),
       headgearMat
     );
     browBumper.rotation.x = Math.PI * 0.52;
@@ -948,23 +892,21 @@ export function createTaekwondoHumanoid(
     browBumper.castShadow = true;
     helmetGroup.add(browBumper);
 
-    // Crown ventilation dark slots
     for (const side of [-1, 1]) {
       const vent = new THREE.Mesh(
         trackGeo(new THREE.CapsuleGeometry(0.008, 0.044, 4, 8)),
         darkTrimMat
       );
       vent.rotation.x = Math.PI * 0.48;
-      vent.position.set(side * 0.036, 0.205, -0.008);
+      vent.position.set(side * 0.036, 0.207, -0.008);
       helmetGroup.add(vent);
 
-      // Circular molded ear cups + recessed vent hole
       const earCup = new THREE.Mesh(
         trackGeo(new THREE.CylinderGeometry(0.042, 0.042, 0.026, 16)),
         headgearMat
       );
       earCup.rotation.z = Math.PI * 0.5;
-      earCup.position.set(side * 0.104, 0.076, -0.006);
+      earCup.position.set(side * 0.106, 0.076, -0.006);
       earCup.castShadow = true;
       helmetGroup.add(earCup);
 
@@ -973,21 +915,19 @@ export function createTaekwondoHumanoid(
         darkTrimMat
       );
       earVent.rotation.z = Math.PI * 0.5;
-      earVent.position.set(side * 0.105, 0.076, -0.006);
+      earVent.position.set(side * 0.107, 0.076, -0.006);
       helmetGroup.add(earVent);
 
-      // Contoured cheekbone foam bumpers
       const cheekGuard = new THREE.Mesh(
         trackGeo(new THREE.CapsuleGeometry(0.021, 0.052, 6, 10)),
         headgearMat
       );
-      cheekGuard.position.set(side * 0.086, 0.052, 0.048);
+      cheekGuard.position.set(side * 0.088, 0.052, 0.048);
       cheekGuard.rotation.x = 0.24;
       cheekGuard.rotation.z = side * 0.18;
       helmetGroup.add(cheekGuard);
     }
 
-    // Snug dark elastic chin strap
     const chinStrap = new THREE.Mesh(
       trackGeo(new THREE.TorusGeometry(0.076, 0.0085, 6, 18, Math.PI)),
       darkTrimMat
@@ -998,115 +938,20 @@ export function createTaekwondoHumanoid(
   }
 
   /* ---------------------------------------------------------------------- */
-  /*  4. SEAMLESS TAILORED DOBOK SLEEVES, ATHLETIC FOREARMS & HANDS         */
+  /*  6. ARTICULATED HANDS, FOREFOOT-ROLL ANATOMICAL FEET & KYORUGI GUARDS  */
   /* ---------------------------------------------------------------------- */
 
-  // Smooth tailored upper sleeve tapering organically from shoulder seam without bulbous ball bump!
-  const upperSleeveGeo = trackGeo(
-    latheFromProfile(
-      [
-        [0.068, -M.UPPER_ARM_LEN + 0.008],
-        [0.066, -M.UPPER_ARM_LEN * 0.52],
-        [0.071, -0.038],
-        [0.062, 0.012],
-        [0.036, 0.034],
-        [0.008, 0.040],
-      ],
-      20
-    )
-  );
+  const handL = buildArticulatedHand('left', skinMat, skinShadeMat, isKyorugi, guardWhiteMat, darkTrimMat, geometries);
+  bones.wristL.add(handL.group);
+  const handR = buildArticulatedHand('right', skinMat, skinShadeMat, isKyorugi, guardWhiteMat, darkTrimMat, geometries);
+  bones.wristR.add(handR.group);
 
-  // Flared Korean martial-arts 3/4 forearm sleeve with subtle crisp cuff ring
-  const lowerSleeveGeo = trackGeo(
-    latheFromProfile(
-      [
-        [0.064, -M.FOREARM_LEN * 0.56],
-        [0.067, -M.FOREARM_LEN * 0.50],
-        [0.062, -M.FOREARM_LEN * 0.22],
-        [0.064, -0.006],
-        [0.048, 0.024],
-      ],
-      20
-    )
-  );
+  if (isKyorugi) {
+    for (const side of ['left', 'right'] as const) {
+      const sgn = side === 'left' ? 1 : -1;
+      const elb = side === 'left' ? bones.elbowL : bones.elbowR;
+      const kn = side === 'left' ? bones.kneeL : bones.kneeR;
 
-  // Sculpted athletic forearm muscle taper into slim wrist
-  const forearmSkinGeo = trackGeo(
-    latheFromProfile(
-      [
-        [0.028, -M.FOREARM_LEN],
-        [0.034, -M.FOREARM_LEN * 0.72],
-        [0.044, -M.FOREARM_LEN * 0.36],
-        [0.042, -0.012],
-      ],
-      18
-    )
-  );
-
-  let setHandL: (p: HandPose) => void = () => {};
-  let setHandR: (p: HandPose) => void = () => {};
-
-  const buildArm = (side: 'left' | 'right') => {
-    const sgn = side === 'left' ? 1 : -1;
-    const clav = makeJoint(
-      side === 'left' ? 'clavicleL' : 'clavicleR',
-      'YXZ',
-      [sgn * M.CLAVICLE_OFFSET_X, M.CLAVICLE_OFFSET_Y, 0]
-    );
-    chest.add(clav);
-
-    // Seamless tailored Dobok clavicle-to-shoulder drape bridge (eliminates joint seams!)
-    const shoulderBridge = new THREE.Mesh(
-      trackGeo(new THREE.CapsuleGeometry(0.062, 0.115, 8, 14)),
-      dobokMat
-    );
-    shoulderBridge.rotation.z = Math.PI * 0.5 + sgn * 0.14;
-    shoulderBridge.scale.set(0.92, 1.0, 0.88);
-    shoulderBridge.position.set(sgn * 0.088, -0.010, 0);
-    shoulderBridge.castShadow = true;
-    shoulderBridge.receiveShadow = true;
-    clav.add(shoulderBridge);
-
-    const shoulder = makeJoint(
-      side === 'left' ? 'shoulderL' : 'shoulderR',
-      'YXZ',
-      [sgn * M.SHOULDER_OFFSET_X, M.SHOULDER_OFFSET_Y, 0]
-    );
-    clav.add(shoulder);
-
-    const upperSleeve = new THREE.Mesh(upperSleeveGeo, dobokMat);
-    upperSleeve.scale.set(0.96, 1.0, 0.94);
-    upperSleeve.castShadow = true;
-    upperSleeve.receiveShadow = true;
-    shoulder.add(upperSleeve);
-
-    const elbow = makeJoint(
-      side === 'left' ? 'elbowL' : 'elbowR',
-      'XYZ',
-      [0, -M.UPPER_ARM_LEN, 0]
-    );
-    shoulder.add(elbow);
-
-    const elbowFold = new THREE.Mesh(
-      trackGeo(new THREE.SphereGeometry(0.059, 14, 12)),
-      dobokInnerShadeMat
-    );
-    elbowFold.scale.set(0.96, 0.96, 0.94);
-    elbowFold.castShadow = true;
-    elbow.add(elbowFold);
-
-    const lowerSleeve = new THREE.Mesh(lowerSleeveGeo, dobokMat);
-    lowerSleeve.castShadow = true;
-    lowerSleeve.receiveShadow = true;
-    elbow.add(lowerSleeve);
-
-    const forearmSkin = new THREE.Mesh(forearmSkinGeo, skinMat);
-    forearmSkin.castShadow = true;
-    forearmSkin.receiveShadow = true;
-    elbow.add(forearmSkin);
-
-    // Kyorugi Contoured Ribbed Forearm Guard with Velcro Straps
-    if (isKyorugi) {
       const fGuard = new THREE.Mesh(
         trackGeo(new THREE.CapsuleGeometry(0.043, 0.145, 8, 14)),
         guardWhiteMat
@@ -1114,7 +959,7 @@ export function createTaekwondoHumanoid(
       fGuard.scale.set(0.94, 1.0, 0.76);
       fGuard.position.set(sgn * 0.008, -M.FOREARM_LEN * 0.56, -0.018);
       fGuard.castShadow = true;
-      elbow.add(fGuard);
+      elb.add(fGuard);
 
       for (const yOff of [-0.088, -0.195]) {
         const strap = new THREE.Mesh(
@@ -1122,155 +967,38 @@ export function createTaekwondoHumanoid(
           darkTrimMat
         );
         strap.position.set(0, yOff, 0);
-        elbow.add(strap);
+        elb.add(strap);
       }
-    }
 
-    const wrist = makeJoint(
-      side === 'left' ? 'wristL' : 'wristR',
-      'XYZ',
-      [0, -M.FOREARM_LEN, 0]
-    );
-    elbow.add(wrist);
-
-    const handBuilt = buildArticulatedHand(
-      side,
-      skinMat,
-      skinShadeMat,
-      isKyorugi,
-      guardWhiteMat,
-      darkTrimMat,
-      geometries
-    );
-    wrist.add(handBuilt.group);
-
-    if (side === 'left') setHandL = handBuilt.setHandPose;
-    else setHandR = handBuilt.setHandPose;
-
-    const handTip = makeJoint(
-      side === 'left' ? 'handTipL' : 'handTipR',
-      'XYZ',
-      [0, -M.HAND_TIP_LEN, 0]
-    );
-    wrist.add(handTip);
-  };
-
-  buildArm('left');
-  buildArm('right');
-
-  /* ---------------------------------------------------------------------- */
-  /*  5. WIDE TAILORED DOBOK TROUSERS & SCULPTED ANATOMICAL BARE FEET       */
-  /* ---------------------------------------------------------------------- */
-
-  const trouserThighGeo = trackGeo(
-    latheFromProfile(
-      [
-        [0.088, -M.THIGH_LEN + 0.012],
-        [0.098, -M.THIGH_LEN * 0.52],
-        [0.112, -0.075],
-        [0.102, 0.018],
-        [0.025, 0.056],
-      ],
-      22
-    )
-  );
-
-  // Flowing Korean martial arts pant leg tapering neatly to crisp hem cuff above ankle
-  const trouserShinGeo = trackGeo(
-    latheFromProfile(
-      [
-        [0.072, -M.SHIN_LEN + 0.046],
-        [0.076, -M.SHIN_LEN + 0.062],
-        [0.084, -M.SHIN_LEN * 0.52],
-        [0.089, -0.055],
-        [0.076, 0.022],
-      ],
-      22
-    )
-  );
-
-  const ankleSkinGeo = trackGeo(
-    latheFromProfile(
-      [
-        [0.034, -M.SHIN_LEN - 0.005],
-        [0.040, -M.SHIN_LEN + 0.062],
-        [0.046, -M.SHIN_LEN + 0.115],
-      ],
-      16
-    )
-  );
-
-  const buildLeg = (side: 'left' | 'right') => {
-    const sgn = side === 'left' ? 1 : -1;
-    const hip = makeJoint(
-      side === 'left' ? 'hipL' : 'hipR',
-      'YXZ',
-      [sgn * M.HIP_OFFSET_X, M.HIP_OFFSET_Y, 0]
-    );
-    pelvis.add(hip);
-
-    const thighMesh = new THREE.Mesh(trouserThighGeo, dobokMat);
-    thighMesh.scale.set(0.98, 1.0, 1.04);
-    thighMesh.castShadow = true;
-    thighMesh.receiveShadow = true;
-    hip.add(thighMesh);
-
-    const knee = makeJoint(
-      side === 'left' ? 'kneeL' : 'kneeR',
-      'XYZ',
-      [0, -M.THIGH_LEN, 0]
-    );
-    hip.add(knee);
-
-    const kneeFold = new THREE.Mesh(
-      trackGeo(new THREE.SphereGeometry(0.084, 16, 12)),
-      dobokInnerShadeMat
-    );
-    kneeFold.scale.set(0.95, 1.0, 1.02);
-    kneeFold.castShadow = true;
-    knee.add(kneeFold);
-
-    const shinMesh = new THREE.Mesh(trouserShinGeo, dobokMat);
-    shinMesh.castShadow = true;
-    shinMesh.receiveShadow = true;
-    knee.add(shinMesh);
-
-    const lowerAnkle = new THREE.Mesh(ankleSkinGeo, isKyorugi ? darkTrimMat : skinMat);
-    lowerAnkle.castShadow = true;
-    knee.add(lowerAnkle);
-
-    // Kyorugi Contoured Ribbed Shin Guard with Velcro Straps
-    if (isKyorugi) {
       const shinGuard = new THREE.Mesh(
         trackGeo(new THREE.CapsuleGeometry(0.050, 0.225, 8, 14)),
         guardWhiteMat
       );
       shinGuard.scale.set(0.94, 1.0, 0.72);
-      shinGuard.position.set(0, -M.SHIN_LEN * 0.52, 0.048);
+      shinGuard.position.set(0, -M.SHIN_LEN * 0.52, 0.052);
       shinGuard.castShadow = true;
-      knee.add(shinGuard);
+      kn.add(shinGuard);
 
       for (const yOff of [-0.11, -0.29]) {
         const sStrap = new THREE.Mesh(
-          trackGeo(new THREE.CylinderGeometry(0.072, 0.070, 0.020, 14)),
+          trackGeo(new THREE.CylinderGeometry(0.076, 0.074, 0.020, 14)),
           darkTrimMat
         );
         sStrap.position.set(0, yOff, 0.004);
-        knee.add(sStrap);
+        kn.add(sStrap);
       }
     }
+  }
 
-    const ankle = makeJoint(
-      side === 'left' ? 'ankleL' : 'ankleR',
-      'XYZ',
-      [0, -M.SHIN_LEN, 0]
-    );
-    knee.add(ankle);
+  // Anatomical Contoured Bare Feet / PSS Foot Socks mounted on ankle & toe bones for genuine forefoot roll!
+  for (const side of ['left', 'right'] as const) {
+    const sgn = side === 'left' ? 1 : -1;
+    const ankle = side === 'left' ? bones.ankleL : bones.ankleR;
+    const toe = side === 'left' ? bones.toeL : bones.toeR;
 
     const footMat = isKyorugi ? guardWhiteMat : skinMat;
     const footSoleMat = isKyorugi ? darkTrimMat : skinShadeMat;
 
-    // Anatomical Sculpted Foot (smooth rounded heel + arched midfoot bridge + flat planted sole — ZERO blocky boxes!)
     const heelDome = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.038, 14, 12)), footMat);
     heelDome.scale.set(0.92, 0.90, 1.18);
     heelDome.position.set(0, -0.036, -0.022);
@@ -1278,7 +1006,6 @@ export function createTaekwondoHumanoid(
     heelDome.receiveShadow = true;
     ankle.add(heelDome);
 
-    // Organic sculpted midfoot arch & instep slope
     const midfootBridge = new THREE.Mesh(
       trackGeo(new THREE.CapsuleGeometry(0.034, 0.092, 8, 14)),
       footMat
@@ -1290,7 +1017,6 @@ export function createTaekwondoHumanoid(
     midfootBridge.receiveShadow = true;
     ankle.add(midfootBridge);
 
-    // Subtle ankle bone malleoli contour
     const ankleBone = new THREE.Mesh(
       trackGeo(new THREE.SphereGeometry(0.039, 12, 10)),
       isKyorugi ? darkTrimMat : skinShadeMat
@@ -1299,7 +1025,6 @@ export function createTaekwondoHumanoid(
     ankleBone.position.set(0, -0.008, 0);
     ankle.add(ankleBone);
 
-    // Sleek contoured sole pad flush with y = -M.ANKLE_HEIGHT (-0.072)
     const solePad = new THREE.Mesh(
       trackGeo(new THREE.CapsuleGeometry(0.036, 0.115, 6, 12)),
       footSoleMat
@@ -1310,13 +1035,12 @@ export function createTaekwondoHumanoid(
     solePad.receiveShadow = true;
     ankle.add(solePad);
 
-    // Kyorugi Electronic Scoring Foot Sock Sensor Plates
     if (isKyorugi) {
       const ankleNeoprene = new THREE.Mesh(
-        trackGeo(new THREE.CylinderGeometry(0.044, 0.046, 0.072, 14)),
+        trackGeo(new THREE.CylinderGeometry(0.044, 0.048, 0.088, 14)),
         darkTrimMat
       );
-      ankleNeoprene.position.set(0, 0.006, 0);
+      ankleNeoprene.position.set(0, 0.012, 0);
       ankle.add(ankleNeoprene);
 
       const instepSensor = new THREE.Mesh(
@@ -1329,21 +1053,6 @@ export function createTaekwondoHumanoid(
       ankle.add(instepSensor);
     }
 
-    const heelMarker = makeJoint(
-      side === 'left' ? 'heelL' : 'heelR',
-      'XYZ',
-      [0, -M.ANKLE_HEIGHT, M.HEEL_OFFSET_Z]
-    );
-    ankle.add(heelMarker);
-
-    const toe = makeJoint(
-      side === 'left' ? 'toeL' : 'toeR',
-      'XYZ',
-      [0, M.TOE_OFFSET_Y, M.TOE_OFFSET_Z]
-    );
-    ankle.add(toe);
-
-    // Sculpted Ball-of-Foot (Ap-chuk) & Rounded Forefoot Toe Arc
     const ballPad = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.036, 14, 10)), footMat);
     ballPad.scale.set(1.14, 0.44, 0.96);
     ballPad.position.set(0, -0.006, 0.016);
@@ -1351,9 +1060,8 @@ export function createTaekwondoHumanoid(
     ballPad.receiveShadow = true;
     toe.add(ballPad);
 
-    // Anatomical tapered toe contours (prominent medial big toe + smooth lateral taper)
     const toeSpecs: Array<[number, number, number]> = [
-      [-sgn * 0.024, 0.048, 0.0125], // Hallux (big toe)
+      [-sgn * 0.024, 0.048, 0.0125],
       [-sgn * 0.006, 0.046, 0.0095],
       [sgn * 0.010, 0.042, 0.0088],
       [sgn * 0.024, 0.036, 0.0080],
@@ -1367,20 +1075,10 @@ export function createTaekwondoHumanoid(
       toeMesh.position.set(tx, -0.009, tz);
       toe.add(toeMesh);
     }
-
-    const toeTip = makeJoint(
-      side === 'left' ? 'toeTipL' : 'toeTipR',
-      'XYZ',
-      [0, M.TOE_SOLE_Y, M.TOE_TIP_Z]
-    );
-    toe.add(toeTip);
-  };
-
-  buildLeg('left');
-  buildLeg('right');
+  }
 
   /* ---------------------------------------------------------------------- */
-  /*  6. CASCADING 4-SEGMENT BELT PHYSICS & PSS HIT-FLASH ENGINE            */
+  /*  7. SECONDARY CLOTH / BELT PHYSICS, FACIAL EXPRESSIONS & HIT-FLASH     */
   /* ---------------------------------------------------------------------- */
 
   let prevPelvisYaw = 0;
@@ -1400,6 +1098,70 @@ export function createTaekwondoHumanoid(
   let bodyFlashIntensity = 0;
   let headFlashIntensity = 0;
 
+  let activeExpression: FacialExpression = 'focused';
+  let targetExprIntensity = 0;
+  let currentExprIntensity = 0;
+
+  const updateFacialRig = () => {
+    const k = clamp(currentExprIntensity, 0, 1);
+    const browL = browNodes[1]; // side +1 (athlete left)
+    const browR = browNodes[0]; // side -1 (athlete right)
+    const lidL = eyelidNodes[1];
+    const lidR = eyelidNodes[0];
+
+    if (activeExpression === 'kihap' && k > 0.05) {
+      // Fierce martial shout: mouth visibly open wide + intense angled brows!
+      closedMouth.visible = false;
+      openMouthGroup.visible = true;
+      openMouthGroup.scale.set(0.75 + 0.42 * k, 0.45 + 0.85 * k, 1.0);
+      browL.rotation.z = Math.PI * 0.5 - 0.10 - 0.24 * k;
+      browR.rotation.z = Math.PI * 0.5 + 0.10 + 0.24 * k;
+      browL.position.y = 0.102 - 0.005 * k;
+      browR.position.y = 0.102 - 0.005 * k;
+      lidL.position.y = 0.093 - 0.002 * k;
+      lidR.position.y = 0.093 - 0.002 * k;
+    } else if (activeExpression === 'effort' && k > 0.05) {
+      // Clenched athletic determination: tense slit mouth + furrowed brows
+      closedMouth.visible = false;
+      openMouthGroup.visible = true;
+      openMouthGroup.scale.set(0.88 + 0.20 * k, 0.22 + 0.26 * k, 1.0);
+      browL.rotation.z = Math.PI * 0.5 - 0.10 - 0.18 * k;
+      browR.rotation.z = Math.PI * 0.5 + 0.10 + 0.18 * k;
+      browL.position.y = 0.102 - 0.004 * k;
+      browR.position.y = 0.102 - 0.004 * k;
+      lidL.position.y = 0.093 - 0.0025 * k;
+      lidR.position.y = 0.093 - 0.0025 * k;
+    } else if (activeExpression === 'hit' && k > 0.05) {
+      // Impact recoil flinch: wincing tight eyelids + grimace mouth!
+      closedMouth.visible = false;
+      openMouthGroup.visible = true;
+      openMouthGroup.scale.set(0.95 + 0.25 * k, 0.35 + 0.35 * k, 1.0);
+      browL.rotation.z = Math.PI * 0.5 - 0.10 + 0.22 * k;
+      browR.rotation.z = Math.PI * 0.5 + 0.10 - 0.18 * k;
+      browL.position.y = 0.102 - 0.005 * k;
+      browR.position.y = 0.102 - 0.005 * k;
+      lidL.position.y = 0.093 - 0.005 * k;
+      lidR.position.y = 0.093 - 0.005 * k;
+    } else {
+      // Calm composed Kukkiwon focus
+      closedMouth.visible = true;
+      openMouthGroup.visible = false;
+      browL.rotation.z = Math.PI * 0.5 - 0.10;
+      browR.rotation.z = Math.PI * 0.5 + 0.10;
+      browL.position.y = 0.102;
+      browR.position.y = 0.102;
+      lidL.position.y = 0.093;
+      lidR.position.y = 0.093;
+    }
+  };
+
+  const setExpression = (expr: FacialExpression, intensity = 1.0) => {
+    activeExpression = expr;
+    targetExprIntensity = expr === 'focused' ? 0 : clamp(intensity, 0, 1);
+    currentExprIntensity = targetExprIntensity;
+    updateFacialRig();
+  };
+
   const applyEuler = (node: THREE.Object3D | undefined, rot: Vec3Tuple) => {
     if (!node) return;
     node.rotation.set(rot[0], rot[1], rot[2]);
@@ -1408,46 +1170,48 @@ export function createTaekwondoHumanoid(
   const applyPose = (pose: HumanoidPose3D, dt = 1 / 60) => {
     const safeDt = clamp(Number.isFinite(dt) && dt > 0 ? dt : 1 / 60, 0.001, 0.08);
 
-    // 1. Apply exact 24+ anatomical joint translations & rotations
-    pelvis.position.set(pose.pelvisPos[0], pose.pelvisPos[1], pose.pelvisPos[2]);
-    applyEuler(pelvis, pose.pelvisRot);
+    // 1. Apply exact 24 anatomical THREE.Bone transforms
+    bones.pelvis.position.set(pose.pelvisPos[0], pose.pelvisPos[1], pose.pelvisPos[2]);
+    applyEuler(bones.pelvis, pose.pelvisRot);
 
-    applyEuler(jointNodes.spineLower, pose.spineLower);
-    applyEuler(jointNodes.spineUpper, pose.spineUpper);
-    applyEuler(jointNodes.chest, pose.chest);
-    applyEuler(jointNodes.neck, pose.neck);
-    applyEuler(jointNodes.head, pose.head);
+    applyEuler(bones.spineLower, pose.spineLower);
+    applyEuler(bones.spineUpper, pose.spineUpper);
+    applyEuler(bones.chest, pose.chest);
+    applyEuler(bones.neck, pose.neck);
+    applyEuler(bones.head, pose.head);
 
-    applyEuler(jointNodes.clavicleL, pose.clavicleL);
-    applyEuler(jointNodes.clavicleR, pose.clavicleR);
-    applyEuler(jointNodes.shoulderL, pose.shoulderL);
-    applyEuler(jointNodes.shoulderR, pose.shoulderR);
-    applyEuler(jointNodes.elbowL, pose.elbowL);
-    applyEuler(jointNodes.elbowR, pose.elbowR);
-    applyEuler(jointNodes.wristL, pose.wristL);
-    applyEuler(jointNodes.wristR, pose.wristR);
+    applyEuler(bones.clavicleL, pose.clavicleL);
+    applyEuler(bones.clavicleR, pose.clavicleR);
+    applyEuler(bones.shoulderL, pose.shoulderL);
+    applyEuler(bones.shoulderR, pose.shoulderR);
+    applyEuler(bones.elbowL, pose.elbowL);
+    applyEuler(bones.elbowR, pose.elbowR);
+    applyEuler(bones.wristL, pose.wristL);
+    applyEuler(bones.wristR, pose.wristR);
 
-    setHandL(pose.handPoseL);
-    setHandR(pose.handPoseR);
+    handL.setHandPose(pose.handPoseL);
+    handR.setHandPose(pose.handPoseR);
 
-    applyEuler(jointNodes.hipL, pose.hipL);
-    applyEuler(jointNodes.hipR, pose.hipR);
-    applyEuler(jointNodes.kneeL, pose.kneeL);
-    applyEuler(jointNodes.kneeR, pose.kneeR);
-    applyEuler(jointNodes.ankleL, pose.ankleL);
-    applyEuler(jointNodes.ankleR, pose.ankleR);
-    applyEuler(jointNodes.toeL, pose.toeL);
-    applyEuler(jointNodes.toeR, pose.toeR);
+    applyEuler(bones.hipL, pose.hipL);
+    applyEuler(bones.hipR, pose.hipR);
+    applyEuler(bones.kneeL, pose.kneeL);
+    applyEuler(bones.kneeR, pose.kneeR);
+    applyEuler(bones.ankleL, pose.ankleL);
+    applyEuler(bones.ankleR, pose.ankleR);
+    applyEuler(bones.toeL, pose.toeL);
+    applyEuler(bones.toeR, pose.toeR);
 
-    // 2. Simulate 4-segment smoothly curved draping physics on belt tails!
+    // 2. Simulate secondary spring-damped belt tail & Dobok skirt-hem cloth motion!
     let angularVelYaw = 0;
     let linearVelZ = 0;
+    let linearVelY = 0;
     if (hasPrevFrame) {
       let dYaw = pose.pelvisRot[1] - prevPelvisYaw;
       if (dYaw > Math.PI) dYaw -= Math.PI * 2;
       if (dYaw < -Math.PI) dYaw += Math.PI * 2;
       angularVelYaw = clamp(dYaw / safeDt, -14, 14);
       linearVelZ = clamp((pose.pelvisPos[2] - prevPelvisPos[2]) / safeDt, -8, 8);
+      linearVelY = clamp((pose.pelvisPos[1] - prevPelvisPos[1]) / safeDt, -6, 6);
     }
     prevPelvisYaw = pose.pelvisRot[1];
     prevPelvisPos = [pose.pelvisPos[0], pose.pelvisPos[1], pose.pelvisPos[2]];
@@ -1466,10 +1230,23 @@ export function createTaekwondoHumanoid(
     beltSim.swayX = clamp(beltSim.swayX + beltSim.velX * safeDt, -1.2, 0.7);
     beltSim.swayZ = clamp(beltSim.swayZ + beltSim.velZ * safeDt, -1.05, 1.05);
 
-    // Secondary delayed curvature for lower segments
     const lagAlpha = 1 - Math.exp(-10 * safeDt);
     beltSim.lagX += (beltSim.swayX - beltSim.lagX) * lagAlpha;
     beltSim.lagZ += (beltSim.swayZ - beltSim.lagZ) * lagAlpha;
+
+    // Subtle organic Dobok lower skirt flare reacting to hip kicks & vertical hops!
+    const forwardLegLift = Math.max(0, -pose.hipL[0], -pose.hipR[0]);
+    const backLegLift = Math.max(0, pose.hipL[0], pose.hipR[0]);
+    bones.skirtFront.rotation.set(
+      clamp(-forwardLegLift * 0.34 - linearVelY * 0.04, -0.58, 0.24),
+      0,
+      clamp(beltSim.swayZ * 0.16, -0.22, 0.22)
+    );
+    bones.skirtBack.rotation.set(
+      clamp(backLegLift * 0.30 + linearVelY * 0.04, -0.24, 0.52),
+      0,
+      clamp(beltSim.swayZ * 0.16, -0.22, 0.22)
+    );
 
     const breath = Math.sin(beltSim.phase) * 0.018;
     const applyTail = (chain: THREE.Group[], sideSign: 1 | -1) => {
@@ -1488,7 +1265,14 @@ export function createTaekwondoHumanoid(
     applyTail(beltTailL, 1);
     applyTail(beltTailR, -1);
 
-    // 3. Decay Olympic PSS Hogu & Headgear hit-flash glow
+    // 3. Smooth facial expression interpolation
+    if (Math.abs(currentExprIntensity - targetExprIntensity) > 0.005) {
+      const exprAlpha = 1 - Math.exp(-14 * safeDt);
+      currentExprIntensity += (targetExprIntensity - currentExprIntensity) * exprAlpha;
+      updateFacialRig();
+    }
+
+    // 4. Decay Olympic PSS Hogu & Headgear hit-flash glow
     if (bodyFlashIntensity > 0) {
       bodyFlashIntensity = Math.max(0, bodyFlashIntensity - safeDt * 3.1);
       hoguMat.emissiveIntensity = bodyFlashIntensity * 1.45;
@@ -1557,6 +1341,7 @@ export function createTaekwondoHumanoid(
   };
 
   const dispose = () => {
+    skeleton.dispose();
     for (const g of geometries) g.dispose();
     for (const m of materials) m.dispose();
     for (const fn of disposables) fn();
@@ -1567,8 +1352,11 @@ export function createTaekwondoHumanoid(
   return {
     root,
     mode: config.mode,
+    isSkinned: true,
+    skeleton,
     applyPose,
     setBelt,
+    setExpression,
     triggerHitFlash,
     getJointWorldPosition,
     dispose,

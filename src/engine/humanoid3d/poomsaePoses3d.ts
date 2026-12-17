@@ -1174,6 +1174,277 @@ const UPPER_TECHNIQUES: Record<string, UpperBodyTemplate> = {
     torsoYawKime: 0.14,
     activeLimb: 'left-arm',
   },
+
+  // --- HIGH-DAN SIGNATURE TECHNIQUES (PYONGWON -> ILYEO) ---
+  'meongye-chigi': {
+    // Twin Yoke Lateral Elbow Strike (Pyongwon / Sipjin)
+    chamber: {
+      shoulderL: [-0.88, -0.34, -0.28],
+      elbowL: [-1.88, 0.65, 0],
+      handPoseL: 'fist',
+      shoulderR: [-0.88, 0.34, 0.28],
+      elbowR: [-1.88, -0.65, 0],
+      handPoseR: 'fist',
+    },
+    kime: {
+      clavicleL: [0, 0, 0.08],
+      shoulderL: [-0.20, 0.04, 1.48],
+      elbowL: [-2.06, 1.12, 0],
+      handPoseL: 'fist',
+      clavicleR: [0, 0, -0.08],
+      shoulderR: [-0.20, -0.04, -1.48],
+      elbowR: [-2.06, -1.12, 0],
+      handPoseR: 'fist',
+    },
+    activeLimb: 'both-arms',
+  },
+
+  'palkup-ollyeo-chigi': {
+    // Rising Uppercut Elbow Strike (Pyongwon)
+    chamber: {
+      ...HIKITE_LEFT,
+      shoulderR: [-1.32, 0.14, 0.06],
+      elbowR: [-0.36, 0.35, 0],
+      handPoseR: 'open',
+    },
+    kime: {
+      ...HIKITE_RIGHT,
+      clavicleL: [0, -0.12, 0.12],
+      shoulderL: [-2.02, -0.18, -0.10],
+      elbowL: [-2.12, -1.20, 0],
+      handPoseL: 'fist',
+    },
+    torsoYawKime: 0.18,
+    activeLimb: 'left-arm',
+  },
+
+  'hechyeo-santeul-makgi': {
+    // Spreading Mountain Block (Pyongwon / Sipjin)
+    chamber: {
+      shoulderL: [-0.96, -0.44, -0.36],
+      elbowL: [-1.66, -0.82, 0],
+      handPoseL: 'fist',
+      shoulderR: [-0.96, 0.44, 0.36],
+      elbowR: [-1.66, 0.82, 0],
+      handPoseR: 'fist',
+    },
+    kime: {
+      clavicleL: [0, 0, 0.08],
+      shoulderL: [-0.28, 0.16, 1.36],
+      elbowL: [-1.52, 1.28, 0],
+      handPoseL: 'fist',
+      clavicleR: [0, 0, -0.08],
+      shoulderR: [-0.28, -0.16, -1.36],
+      elbowR: [-1.52, -1.28, 0],
+      handPoseR: 'fist',
+    },
+    activeLimb: 'both-arms',
+  },
+
+  'hwangso-makgi': {
+    // Ox/Bull Horn Double High Forearm Block (Sipjin / Jitae)
+    chamber: {
+      shoulderL: [-0.68, -0.36, -0.26],
+      elbowL: [-1.56, -0.92, 0],
+      handPoseL: 'fist',
+      shoulderR: [-0.68, 0.36, 0.26],
+      elbowR: [-1.56, 0.92, 0],
+      handPoseR: 'fist',
+    },
+    kime: {
+      clavicleL: [0, 0, 0.14],
+      shoulderL: [-2.28, -0.14, 0.36],
+      elbowL: [-1.22, 1.35, 0],
+      handPoseL: 'fist',
+      clavicleR: [0, 0, -0.14],
+      shoulderR: [-2.28, 0.14, -0.36],
+      elbowR: [-1.22, -1.35, 0],
+      handPoseR: 'fist',
+    },
+    activeLimb: 'both-arms',
+  },
+
+  'bawi-milgi': {
+    // Slow Double-Palm Boulder Push (Sipjin)
+    chamber: {
+      shoulderL: [0.34, -0.14, 0.18],
+      elbowL: [-1.92, -0.42, 0],
+      wristL: [-0.52, 0, 0],
+      handPoseL: 'palm',
+      shoulderR: [0.34, 0.14, -0.18],
+      elbowR: [-1.92, 0.42, 0],
+      wristR: [-0.52, 0, 0],
+      handPoseR: 'palm',
+    },
+    kime: {
+      shoulderL: [-1.36, -0.12, -0.06],
+      elbowL: [-0.14, 0.18, 0],
+      wristL: [-0.72, 0, 0],
+      handPoseL: 'palm',
+      shoulderR: [-1.36, 0.12, 0.06],
+      elbowR: [-0.14, -0.18, 0],
+      wristR: [-0.72, 0, 0],
+      handPoseR: 'palm',
+    },
+    activeLimb: 'both-arms',
+  },
+
+  'sonbadak-geodeureo-makgi': {
+    // Palm-Assisted Outer Forearm Block (Sipjin)
+    chamber: {
+      shoulderL: [-0.58, -0.52, -0.52],
+      elbowL: [-1.46, 0.78, 0],
+      handPoseL: 'fist',
+      shoulderR: [-0.40, -0.26, -0.40],
+      elbowR: [-1.22, -0.55, 0],
+      handPoseR: 'open',
+    },
+    kime: {
+      shoulderL: [-0.94, 0.14, 0.36],
+      elbowL: [-1.54, 1.15, 0],
+      handPoseL: 'fist',
+      shoulderR: [-0.66, 0.40, 0.18],
+      elbowR: [-1.58, 0.92, 0],
+      wristR: [-0.36, 0, 0],
+      handPoseR: 'open',
+    },
+    torsoYawKime: -0.26,
+    activeLimb: 'both-arms',
+  },
+
+  'nalgae-pyeogi': {
+    // Slow Sweeping Eagle-Wings Spread (Chonkwon)
+    chamber: {
+      shoulderL: [-0.64, -0.36, -0.26],
+      elbowL: [-0.78, -0.65, 0],
+      handPoseL: 'open',
+      shoulderR: [-0.64, 0.36, 0.26],
+      elbowR: [-0.78, 0.65, 0],
+      handPoseR: 'open',
+    },
+    kime: {
+      clavicleL: [0, 0, 0.12],
+      shoulderL: [-0.34, 0.14, 1.44],
+      elbowL: [-0.36, -0.82, 0],
+      wristL: [-0.24, 0, 0],
+      handPoseL: 'open',
+      clavicleR: [0, 0, -0.12],
+      shoulderR: [-0.34, -0.14, -1.44],
+      elbowR: [-0.36, 0.82, 0],
+      wristR: [-0.24, 0, 0],
+      handPoseR: 'open',
+    },
+    activeLimb: 'both-arms',
+  },
+
+  'sosum-jireugi': {
+    // Soaring Rising Punch (Chonkwon)
+    chamber: {
+      ...HIKITE_LEFT,
+      ...REACH_RIGHT_CHAMBER,
+    },
+    kime: {
+      ...HIKITE_RIGHT,
+      clavicleL: [0, -0.12, 0.10],
+      shoulderL: [-1.92, -0.16, -0.08],
+      elbowL: [-0.56, -1.35, 0],
+      handPoseL: 'fist',
+    },
+    torsoYawKime: 0.16,
+    activeLimb: 'left-arm',
+  },
+
+  'taesan-milgi': {
+    // High + Low Double-Palm Great Mountain Push (Chonkwon)
+    chamber: {
+      shoulderL: [-0.66, -0.44, -0.36],
+      elbowL: [-1.72, -0.55, 0],
+      handPoseL: 'palm',
+      shoulderR: [-0.42, 0.42, 0.28],
+      elbowR: [-1.66, 0.55, 0],
+      handPoseR: 'palm',
+    },
+    kime: {
+      shoulderL: [-1.72, -0.14, -0.04],
+      elbowL: [-0.22, 0.20, 0],
+      wristL: [-0.68, 0, 0],
+      handPoseL: 'palm',
+      shoulderR: [-0.88, 0.14, 0.04],
+      elbowR: [-0.26, -0.20, 0],
+      wristR: [-0.68, 0, 0],
+      handPoseR: 'palm',
+    },
+    torsoYawKime: -0.20,
+    activeLimb: 'both-arms',
+  },
+
+  'sonnal-deung-hechyeo-makgi': {
+    // Ridgehand Middle Opening Block (Hansoo)
+    chamber: {
+      shoulderL: [-0.90, -0.44, -0.38],
+      elbowL: [-1.62, -0.82, 0],
+      handPoseL: 'knifehand',
+      shoulderR: [-0.90, 0.44, 0.38],
+      elbowR: [-1.62, 0.82, 0],
+      handPoseR: 'knifehand',
+    },
+    kime: {
+      shoulderL: [-0.94, 0.22, 0.56],
+      elbowL: [-1.38, -0.65, 0],
+      handPoseL: 'knifehand',
+      shoulderR: [-0.94, -0.22, -0.56],
+      elbowR: [-1.38, 0.65, 0],
+      handPoseR: 'knifehand',
+    },
+    activeLimb: 'both-arms',
+  },
+
+  'jageun-doltzeogi': {
+    // Compact High/Low Hinge Block (Hansoo)
+    chamber: {
+      shoulderL: [-0.72, -0.36, -0.28],
+      elbowL: [-1.56, -0.72, 0],
+      handPoseL: 'palm',
+      shoulderR: [-0.72, 0.36, 0.28],
+      elbowR: [-1.56, 0.72, 0],
+      handPoseR: 'palm',
+    },
+    kime: {
+      shoulderL: [-1.96, -0.22, 0.12],
+      elbowL: [-1.34, 0.90, 0],
+      wristL: [-0.52, 0, 0],
+      handPoseL: 'palm',
+      shoulderR: [-0.62, 0.24, 0.06],
+      elbowR: [-0.72, -1.10, 0],
+      wristR: [-0.52, 0, 0],
+      handPoseR: 'palm',
+    },
+    torsoYawKime: -0.22,
+    activeLimb: 'both-arms',
+  },
+
+  'otgeoreo-olgul-makgi': {
+    // High X-Fist Cross Block (Ilyeo)
+    chamber: {
+      shoulderL: [-0.54, 0.14, 0.26],
+      elbowL: [-1.42, 0.55, 0],
+      handPoseL: 'fist',
+      shoulderR: [-0.54, -0.14, -0.26],
+      elbowR: [-1.42, -0.55, 0],
+      handPoseR: 'fist',
+    },
+    kime: {
+      clavicleL: [0, 0, 0.14],
+      shoulderL: [-2.22, -0.32, -0.22],
+      elbowL: [-0.68, 1.15, 0],
+      handPoseL: 'fist',
+      clavicleR: [0, 0, -0.14],
+      shoulderR: [-2.22, 0.32, 0.22],
+      elbowR: [-0.68, -1.15, 0],
+      handPoseR: 'fist',
+    },
+    activeLimb: 'both-arms',
+  },
 };
 
 function resolveUpperTechniqueKey(techniqueId: string, targetZone?: TargetZone): string {
@@ -1213,6 +1484,18 @@ function resolveUpperTechniqueKey(techniqueId: string, targetZone?: TargetZone):
   if (t.includes('mejumeok')) return 'mejumeok-naeryeo-chigi';
   if (t.includes('palkup') && t.includes('pyojeok')) return 'palkup-pyojeok-chigi';
   if (t.includes('palkup')) return 'palkup-dollyeo-chigi';
+  if (t.includes('sonnal-deung')) return 'sonnal-deung-hechyeo-makgi';
+  if (t.includes('sonbadak-geodeureo')) return 'sonbadak-geodeureo-makgi';
+  if (t.includes('hechyeo-santeul')) return 'hechyeo-santeul-makgi';
+  if (t.includes('hwangso')) return 'hwangso-makgi';
+  if (t.includes('bawi-milgi')) return 'bawi-milgi';
+  if (t.includes('taesan-milgi')) return 'taesan-milgi';
+  if (t.includes('nalgae')) return 'nalgae-pyeogi';
+  if (t.includes('sosum')) return 'sosum-jireugi';
+  if (t.includes('meongye')) return 'meongye-chigi';
+  if (t.includes('palkup') && t.includes('ollyeo')) return 'palkup-ollyeo-chigi';
+  if (t.includes('jageun-doltzeogi')) return 'jageun-doltzeogi';
+  if (t.includes('otgeoreo') && t.includes('olgul')) return 'otgeoreo-olgul-makgi';
   if (t.includes('tongmilgi')) return 'batangson-momtong-makgi';
   if (t.includes('agwison') || t.includes('kaljaebi')) return 'agwison-kaljaebi';
   if (t.includes('doltzeogi')) return 'momtong-hechyeo-makgi';
@@ -1397,6 +1680,50 @@ function buildPoomsaeKickPose(
         { t: 0.26, pose: chamber, ease: easeInOutCubic },
         { t: 0.56, pose: snap, ease: easeOutExpo },
         { t: 0.76, pose: chamber, ease: easeOutQuart },
+        { t: 1.0, pose: stanceBase, ease: easeInOutCubic },
+      ],
+      phase
+    );
+  }
+
+  if (t.includes('twieo-yeop')) {
+    // Jumping Airborne Side Kick (Chonkwon / Ilyeo): true mid-air leap with horizontal side-blade extension!
+    const takeoff = groundPoseToFloor(
+      mergePose(stanceBase, {
+        ...guardArms,
+        hipL: [-0.62, 0.10, 0.08],
+        kneeL: [1.14, 0, 0],
+        hipR: [-0.46, -0.10, -0.08],
+        kneeR: [1.06, 0, 0],
+        groundMode: 'both',
+        activeLimb: 'right-leg',
+      })
+    );
+    const airborneSide = mergePose(createNeutralPose(), {
+      ...guardArms,
+      pelvisPos: [0, 1.32, 0.14],
+      pelvisRot: [-0.10, 1.54, -0.58],
+      spineLower: [0, -0.18, 0.18],
+      spineUpper: [0.04, -0.26, 0.22],
+      neck: [0, -0.54, 0.14],
+      head: [0, -0.54, 0.14],
+      // Trailing leg tucked cleanly tight in midair!
+      hipL: [-1.18, 0.28, 0.30],
+      kneeL: [2.06, 0, 0],
+      ankleL: [0.58, 0, 0],
+      // Full horizontal flying side-blade thrust!
+      hipR: [-0.14, 0.24, -1.72],
+      kneeR: [0.04, 0, 0],
+      ankleR: [-0.46, 0, 0.46],
+      groundMode: 'none',
+      activeLimb: 'right-leg',
+    });
+    return evaluateKeyframes(
+      [
+        { t: 0.0, pose: stanceBase },
+        { t: 0.20, pose: takeoff, ease: easeInOutCubic },
+        { t: 0.54, pose: airborneSide, ease: easeOutExpo },
+        { t: 0.76, pose: airborneSide },
         { t: 1.0, pose: stanceBase, ease: easeInOutCubic },
       ],
       phase

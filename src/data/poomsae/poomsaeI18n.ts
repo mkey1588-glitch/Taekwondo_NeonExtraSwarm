@@ -383,25 +383,27 @@ const FORM_META_I18N: Record<string, FormI18nMeta> = {
     nameZh: '平原 (黑带四段)',
     requiredBeltLabelZh: '黑带四段 (国际师范)',
     requiredBeltLabelKo: '4단 사범',
-    yeonmuseonNameZh: '「—」一字地平线演武线',
-    yeonmuseonNameKo: '—(일직선 평원) 연무선',
+    yeonmuseonNameZh: '「一」字广袤地平线演武线',
+    yeonmuseonNameKo: '一(일직선 평원) 연무선',
     philosophyZh:
       '「平原」意为广袤无垠的大平原，是孕育人类和平生活的母源。纯一字横向演武线彰显国际师范的宏阔胸怀与动静自如。',
     philosophyKo:
-      '광활한 평원과 평화를 상징하는 4단 사범 품새입니다. 일직선(—) 연무선 위에서 여유와 폭발력의 조화를 구현합니다.',
+      '광활한 평원과 평화를 상징하는 4단 사범 품새입니다. 일직선(一) 연무선 위에서 여유와 폭발력의 조화를 구현합니다.',
     summaryZh:
-      '黑带四段师范品势（国技院官方共21动；精选10动标志性大师演武序列），沿东西地平线贯通通推、鹤立步与侧踢肘击。',
+      '21动黑带四段官方全动数品势，沿东西一字地平线完整演绎通推聚气、上升肘击、转身侧踢、双肘横击（멍에치기）、鹤立金刚挡及第10、21动双气合。',
     summaryKo:
-      '4단 사범 품새(국기원 공식 21동작 중 핵심 10동작 마스터 시퀀스) — 통밀기, 학다리서기, 옆차기·팔굽 연계를 수련합니다.',
+      '국기원 공식 21동작 전체 시퀀스(4단 사범) — 통밀기, 팔굽 올려치기, 뒤돌아 옆차기, 멍에치기, 학다리 금강막기 및 10·21동작 기합.',
     judgeFocusZh: [
-      '沿东西单一直线演武线严守横向精准对齐。',
+      '沿东西单一直线演武线（一）严守横向精准对齐。',
       '鹤立步从容定格后瞬间转为疾风侧踢与肘标靶击。',
-      '展现四段国际师范「静中动」的沉静威仪。',
+      '双肘横击（멍에치기）与展臂山字挡展现四段国际师范「静中动」威仪。',
+      '严守第10动踏地拳背击与第21动收官双肘横击双气合！',
     ],
     judgeFocusKo: [
-      '동서 일직선(—) 연무선을 벗어나지 않고 정확히 정렬하세요.',
+      '동서 일직선(一) 연무선을 벗어나지 않고 정확히 정렬하세요.',
       '학다리서기의 고요한 균형에서 폭발적 옆차기로 매끄럽게 전환하세요.',
-      '4단 사범다운 여유롭고 절제된 정중동 기품을 표현하세요.',
+      '멍에치기와 헤쳐 산틀막기에서 4단 사범의 정중동 기품을 표현하세요.',
+      '10동작 발구르기 등주먹과 21동작 마무리 기합을 정확히 완수하세요.',
     ],
   },
   sipjin: {
@@ -415,16 +417,20 @@ const FORM_META_I18N: Record<string, FormI18nMeta> = {
     philosophyKo:
       '십장생과 십진법의 무한한 질서를 담은 5단 품새입니다. 十 자 연무선으로 사방의 균형과 확장을 표현합니다.',
     summaryZh:
-      '黑带五段品势（国技院官方共28动；精选10动核心演武序列），沿十字轴心演绎黄牛挡、推岩挡与沉稳重拳。',
+      '28动黑带五段官方全动数品势，沿「十」字轴心完整串联黄牛挡、掌助外格挡、展臂山字挡、慢速推岩势（바위밀기）及第15、28动双气合。',
     summaryKo:
-      '5단 품새(국기원 공식 28동작 중 핵심 10동작 시퀀스) — 황소막기, 바위밀기, 제친 두주먹 지르기를 수련합니다.',
+      '국기원 공식 28동작 전체 시퀀스(5단) — 황소막기, 손바닥 거들어 바깥막기, 헤쳐 산틀막기, 바위밀기 및 15·28동작 기합.',
     judgeFocusZh: [
       '严守「十」字四个90°正方向切转，中心交汇点精准如一。',
-      '在深沉马步与前弓步中呈现稳重厚实的五段大师底蕴。',
+      '黄牛挡与三段慢速推岩势（바위밀기）须配合深沉丹田呼吸体现重厚张力。',
+      '高速双冲拳、交叉步侧冲拳与慢速推岩形成鲜明强弱缓急反差。',
+      '在第15动仰拳双上勾击与第28动收官冲拳爆发洪亮五段气合。',
     ],
     judgeFocusKo: [
       '十 자 4방위 90° 전환과 중앙 교차점 정렬을 정밀하게 유지하세요.',
-      '묵직한 주춤서기와 앞굽이로 5단 고단자의 안정감을 표현하세요.',
+      '황소막기와 바위밀기에서 깊은 호흡과 묵직한 근육 긴장을 유지하세요.',
+      '빠른 두번지르기·앞차기와 느린 바위밀기의 뚜렷한 완급 대비를 살리세요.',
+      '15동작과 28동작 마무리 기합을 힘차게 완성하세요.',
     ],
   },
   jitae: {
@@ -438,16 +444,18 @@ const FORM_META_I18N: Record<string, FormI18nMeta> = {
     philosophyKo:
       '두 발로 땅을 굳건히 딛고 하늘을 우러르는 인간의 삶을 형상화한 6단 품새입니다.',
     summaryZh:
-      '黑带六段品势（国技院官方共28动；精选10动核心演武序列），以沉稳大地基线结合昂扬高侧踢与鹤立山字挡。',
+      '28动黑带六段官方全动数品势，完整呈现「ㅗ」字大地基线攻防、直冲苍穹连踢、黄牛挡、鹤立金刚挡、推岩缓行及第14、28动双气合。',
     summaryKo:
-      '6단 품새(국기원 공식 28동작 중 핵심 10동작 시퀀스) — ㅗ 자 연무선을 따라 금강막기, 옆차기, 학다리 산틀막기를 수련합니다.',
+      '국기원 공식 28동작 전체 시퀀스(6단) — ㅗ 자 대지선 방어, 수직 전진 앞차기·옆차기, 황소막기, 학다리 금강막기 및 14·28동작 기합.',
     judgeFocusZh: [
       '下横大地基线扎根深厚，转入中竖上升段时昂扬舒展。',
-      '兼具慢速金刚挡的沉静与高侧踢的破空锐气。',
+      '兼具慢速鹤立金刚挡、推岩势的沉静与高侧踢的破空锐气。',
+      '严守第14动前踢双冲拳与第28动收官上段冲拳双气合节点。',
     ],
     judgeFocusKo: [
       '하단 대지선에서 깊게 뿌리내린 뒤 중앙 수직선으로 힘차게 뻗어 오르세요.',
-      '느린 금강막기와 높은 옆차기의 극명한 강약 대비를 살리세요.',
+      '학다리 금강막기·바위밀기의 정적 안정감과 높은 옆차기의 기상을 대비하세요.',
+      '14동작과 28동작 마무리 기합을 흔들림 없이 완성하세요.',
     ],
   },
   chonkwon: {
@@ -461,16 +469,18 @@ const FORM_META_I18N: Record<string, FormI18nMeta> = {
     philosophyKo:
       '하늘의 큰 권능과 지행일치(知行合一)를 상징하는 7단 품새로 날개펴기와 우아한 곡선·회전 발차기가 특징입니다.',
     summaryZh:
-      '黑带七段高段品势（国技院官方共26动；精选10动核心演武序列），以展翅起势、圆弧掌挡、转身踢与推泰山展现天人合一。',
+      '27动黑带七段官方全动数品势，以大鹏展翅（날개펴기）启幕，涵盖跃升拳（솟음지르기）、腾空侧踢、转身背踢、左右推泰山（태산밀기）及第13、27动双气合。',
     summaryKo:
-      '7단 품새(국기원 공식 26동작 중 핵심 10동작 시퀀스) — 날개펴기, 태산밀기, 회전 뒤차기를 수련합니다.',
+      '국기원 공식 27동작 전체 시퀀스(7단) — 날개펴기, 솟음지르기, 뛰어 옆차기, 회전 뒤차기, 좌우 태산밀기 및 13·27동작 기합.',
     judgeFocusZh: [
-      '开场展翅画弧大气舒展，尽显苍穹宏阔气韵。',
-      '旋转后踢轻灵精准与沉稳泰山推形成大师级张力。',
+      '开场大鹏展翅（날개펴기）画弧大气舒展，尽显苍穹宏阔气韵。',
+      '天幕横线上的横踢、腾空侧踢与转身背踢轻灵飘逸、落地无声。',
+      '收官前第25–26动双侧虎步推泰山（태산밀기）沉稳厚重，接第27动终极气合！',
     ],
     judgeFocusKo: [
       '날개펴기의 크고 유려한 곡선으로 하늘의 광활함을 표현하세요.',
-      '경쾌한 회전 발차기와 묵직한 태산밀기의 조화를 이루세요.',
+      '상단 수평선에서 돌려차기·뛰어 옆차기·뒤차기를 가볍고 정확히 연결하세요.',
+      '25~26동작 범서기 태산밀기의 묵직한 호흡 후 27동작 마무리 기합을 완성하세요.',
     ],
   },
   hansoo: {
@@ -484,16 +494,18 @@ const FORM_META_I18N: Record<string, FormI18nMeta> = {
     philosophyKo:
       '만물을 기르는 큰 물을 뜻하는 8단 품새입니다. 水 자 연무선 위에서 힘을 소모하지 않고 축적하는 물의 이치를 구현합니다.',
     summaryZh:
-      '黑带八段宗师品势（国技院官方共27动；精选10动核心演武序列），沿「水」字斜向支流流畅衔接刀手、重锤与潮涌双冲拳。',
+      '27动黑带八段官方全动数品势，沿「水」字中轴与四条斜向支流完整演绎刀手背中分开、靠步双上勾、鹤立小门轴（작은돌쩌귀）、侧踢燕形击颈及第15、27动双气合。',
     summaryKo:
-      '8단 품새(국기원 공식 27동작 중 핵심 10동작 시퀀스) — 水 자 사선 흐름을 따라 손날·메주먹·아귀손 연계를 수련합니다.',
+      '국기원 공식 27동작 전체 시퀀스(8단) — 손날등 헤쳐막기, 곁다리서기, 학다리 작은돌쩌귀, 옆차기·제비품 및 15·27동작 기합.',
     judgeFocusZh: [
       '动作之间如水流般绵延不断，绝无生硬割裂停顿。',
-      '斜向支流走位精准优雅，展现八段宗师深厚内劲。',
+      '鹤立步小门轴（작은돌쩌귀）蓄势静定，随即化作斜向急流侧踢与交叉拳背！',
+      '精准把握第15动斜向侧踢燕形击颈与第27动潮涌双冲拳双气合。',
     ],
     judgeFocusKo: [
       '물 흐르듯 끊어짐 없는 자연스러운 연결 리듬을 유지하세요.',
-      '水 자 대각선 궤적을 정확하고 품격 있게 구현하세요.',
+      '학다리 작은돌쩌귀의 고요한 축력에서 대각선 옆차기·제비품으로 폭발하세요.',
+      '15동작과 27동작 마무리 기합을 대사범의 품격으로 완성하세요.',
     ],
   },
   ilyeo: {
@@ -507,16 +519,18 @@ const FORM_META_I18N: Record<string, FormI18nMeta> = {
     philosophyKo:
       '원효대사의 일여(一如) 사상을 담아 몸과 마음, 우주가 하나 되는 9단 최고 품새입니다. 卍 자 연무선으로 17개 국기원 품새의 정점을 완성합니다.',
     summaryZh:
-      '黑带九段至高大宗师品势（国技院官方共23动；精选10动终极序列），融合抱拳禅定、鹤立步、腘窝立（오금서기）与腾空前踢归于中心一如！',
+      '23动黑带九段官方全动数至高品势，沿「卍」字四象法轮完整演绎抱拳禅定、左右九段专属腘窝立（오금서기）贯手、交叉拳上格挡、双腾空侧踢及第12、23动双气合！',
     summaryKo:
-      '9단 최고 품새(국기원 공식 23동작 중 핵심 10동작 시퀀스) — 보주먹 명상, 학다리·오금서기, 뛰어앞차기로 일여를 완성합니다.',
+      '국기원 공식 23동작 전체 시퀀스(9단 최고 품새) — 보주먹 명상, 좌우 오금서기 찌르기, 엇걸어 얼굴막기, 뛰어 옆차기 및 12·23동작 기합.',
     judgeFocusZh: [
       '返璞归真、去执忘我，在澄明沉静中展现举重若轻的至高宗师修为。',
-      '流畅呈现鹤立步、九段专属腘窝立（오금서기）与收官一如合掌。',
+      '两次九段专属腘窝立（오금서기）单腿贯手纹丝不动，动静如一。',
+      '收官连环前踢接腾空侧踢与交叉拳上格挡轻灵超脱，归于中心一如合掌！',
     ],
     judgeFocusKo: [
       '군더더기 없는 무아의 고요함 속에서 최고 대사범의 품격을 구현하세요.',
-      '학다리서기와 9단 고유 오금서기, 중앙 일여 마무리를 흔들림 없이 완성하세요.',
+      '9단 고유 좌우 오금서기 편손끝 찌르기에서 완벽한 정적 균형을 유지하세요.',
+      '앞차기·뛰어 옆차기·엇걸어 얼굴막기 연계 후 중앙 보주먹 일여로 12·23동작 기합을 완성하세요.',
     ],
   },
 };
@@ -564,6 +578,15 @@ const TECHNIQUE_ZH: Record<string, string> = {
   'santeul-makgi': '双山格挡',
   'sonnal-arae-hechyeo-makgi': '刀手下分开格挡',
   tongmilgi: '通推聚气势',
+  'hechyeo-santeul-makgi': '展臂山字格挡',
+  'hwangso-makgi': '黄牛护头格挡',
+  'bawi-milgi': '推岩聚力势',
+  'sonbadak-geodeureo-makgi': '掌助外格挡',
+  'nalgae-pyeogi': '大鹏展翅势',
+  'taesan-milgi': '推泰山势',
+  'sonnal-deung-hechyeo-makgi': '刀手背中分开格挡',
+  'jageun-doltzeogi': '小门轴格挡',
+  'otgeoreo-olgul-makgi': '交叉拳上格挡',
   'momtong-jireugi': '中段直冲拳',
   'olgul-jireugi': '上段冲拳',
   'dubeon-momtong-jireugi': '连续双冲拳',
@@ -572,6 +595,7 @@ const TECHNIQUE_ZH: Record<string, string> = {
   'jechin-dujumeok-jireugi': '仰拳双上勾击',
   'pyeonsonkkeut-sewo-jireugi': '竖贯手突刺',
   'pyeonsonkkeut-arae-jireugi': '低仰贯手突刺',
+  'sosum-jireugi': '跃升上冲拳',
   'sonnal-mok-chigi': '刀手击颈',
   'jebipoom-mok-chigi': '燕形击颈',
   'deungjumeok-ap-chigi': '拳背前击',
@@ -580,6 +604,8 @@ const TECHNIQUE_ZH: Record<string, string> = {
   'palkup-dollyeo-chigi': '横摆肘击',
   'palkup-pyojeok-chigi': '肘击掌标靶',
   'palkup-yeop-chigi': '侧顶肘击',
+  'palkup-ollyeo-chigi': '上升上挑肘击',
+  'meongye-chigi': '双肘横击 (멍에치기)',
   'mureup-chigi': '上顶膝击',
   'agwison-kaljaebi': '虎口击喉',
   'keun-doltzeogi': '大门轴推拉',
@@ -591,6 +617,7 @@ const TECHNIQUE_ZH: Record<string, string> = {
   'dubal-dangsang-ap-chagi': '双飞跃前踢',
   'pyojeok-chagi': '月牙击掌标靶踢',
   'dwit-chagi': '转身背踢 (后踢)',
+  'twieo-yeop-chagi': '腾空侧踢',
 };
 
 const TECHNIQUE_KO: Record<string, string> = {
@@ -618,6 +645,15 @@ const TECHNIQUE_KO: Record<string, string> = {
   'santeul-makgi': '산틀막기',
   'sonnal-arae-hechyeo-makgi': '손날 아래헤쳐막기',
   tongmilgi: '통밀기',
+  'hechyeo-santeul-makgi': '헤쳐 산틀막기',
+  'hwangso-makgi': '황소막기',
+  'bawi-milgi': '바위밀기',
+  'sonbadak-geodeureo-makgi': '손바닥 거들어 바깥막기',
+  'nalgae-pyeogi': '날개펴기',
+  'taesan-milgi': '태산밀기',
+  'sonnal-deung-hechyeo-makgi': '손날등 몸통헤쳐막기',
+  'jageun-doltzeogi': '작은돌쩌귀',
+  'otgeoreo-olgul-makgi': '엇걸어 얼굴막기',
   'momtong-jireugi': '몸통지르기',
   'olgul-jireugi': '얼굴지르기',
   'dubeon-momtong-jireugi': '몸통 두번지르기',
@@ -626,6 +662,7 @@ const TECHNIQUE_KO: Record<string, string> = {
   'jechin-dujumeok-jireugi': '제친 두주먹 지르기',
   'pyeonsonkkeut-sewo-jireugi': '편손끝 세워찌르기',
   'pyeonsonkkeut-arae-jireugi': '편손끝 아래제쳐찌르기',
+  'sosum-jireugi': '솟음지르기',
   'sonnal-mok-chigi': '손날 목치기',
   'jebipoom-mok-chigi': '제비품 목치기',
   'deungjumeok-ap-chigi': '등주먹 앞치기',
@@ -634,6 +671,8 @@ const TECHNIQUE_KO: Record<string, string> = {
   'palkup-dollyeo-chigi': '팔굽 돌려치기',
   'palkup-pyojeok-chigi': '팔굽 표적치기',
   'palkup-yeop-chigi': '팔굽 옆치기',
+  'palkup-ollyeo-chigi': '팔굽 올려치기',
+  'meongye-chigi': '멍에치기',
   'mureup-chigi': '무릎치기',
   'agwison-kaljaebi': '아귀손 칼재비',
   'keun-doltzeogi': '큰돌쩌귀',
@@ -645,6 +684,7 @@ const TECHNIQUE_KO: Record<string, string> = {
   'dubal-dangsang-ap-chagi': '두발당성 앞차기',
   'pyojeok-chagi': '표적차기',
   'dwit-chagi': '뒤차기',
+  'twieo-yeop-chagi': '뛰어 옆차기',
 };
 
 const STANCE_CUE_ZH: Record<string, string> = {
@@ -660,6 +700,7 @@ const STANCE_CUE_ZH: Record<string, string> = {
   'wen-seogi': '前脚撤回紧凑成一脚长90°自然站姿，上身稳健居中。',
   'oreun-seogi': '前脚撤回紧凑成一脚长90°自然站姿，上身稳健居中。',
   'ogeum-seogi': '单腿独立稳住中轴，抬起脚收扣于支撑膝后腘窝彰显九段静定。',
+  'gyeotdari-seogi': '主力腿微屈承重85%，辅助脚脚尖轻点主力脚内侧呈紧凑靠步。',
 };
 
 const STANCE_CUE_KO: Record<string, string> = {
@@ -675,6 +716,7 @@ const STANCE_CUE_KO: Record<string, string> = {
   'wen-seogi': '앞발을 당겨 한 족장 간격 90° 자연 서기를 깔끔하게 완성하세요.',
   'oreun-seogi': '앞발을 당겨 한 족장 간격 90° 자연 서기를 깔끔하게 완성하세요.',
   'ogeum-seogi': '외발 중심축을 굳건히 세우고 발을 오금에 안정적으로 접어 붙이세요.',
+  'gyeotdari-seogi': '주 디딤발에 85% 체중을 싣고 보조발 앞축을 안쪽에 가볍게 붙이세요.',
 };
 
 function dirLabelZh(deg: number): string {
@@ -683,6 +725,8 @@ function dirLabelZh(deg: number): string {
   if (deg === 180) return '正南(6点方向)';
   if (deg === 270) return '正西(9点方向)';
   if (deg === 45) return '东北斜向';
+  if (deg === 135) return '东南斜向';
+  if (deg === 225) return '西南斜向';
   if (deg === 315) return '西北斜向';
   return `${deg}°方向`;
 }
@@ -692,8 +736,10 @@ function dirLabelKo(deg: number): string {
   if (deg === 90) return '오른쪽(3시 방향)';
   if (deg === 180) return '후면(6시 방향)';
   if (deg === 270) return '왼쪽(9시 방향)';
-  if (deg === 45) return '우측 사선';
-  if (deg === 315) return '좌측 사선';
+  if (deg === 45) return '우측 전방 사선';
+  if (deg === 135) return '우측 후방 사선';
+  if (deg === 225) return '좌측 후방 사선';
+  if (deg === 315) return '좌측 전방 사선';
   return `${deg}° 방향`;
 }
 
@@ -745,7 +791,13 @@ function localizeStep(step: PoomsaeStep): PoomsaeStep {
     !baseTechZh.startsWith('单山') &&
     !baseTechZh.startsWith('通推') &&
     !baseTechZh.startsWith('抱拳') &&
-    !baseTechZh.startsWith('大门轴');
+    !baseTechZh.startsWith('大门轴') &&
+    !baseTechZh.startsWith('小门轴') &&
+    !baseTechZh.startsWith('展臂') &&
+    !baseTechZh.startsWith('黄牛') &&
+    !baseTechZh.startsWith('推岩') &&
+    !baseTechZh.startsWith('推泰山') &&
+    !baseTechZh.startsWith('大鹏');
 
   const secondaryTechniqueZh = step.secondaryTechniqueId
     ? TECHNIQUE_ZH[step.secondaryTechniqueId] ?? step.secondaryTechniqueEn

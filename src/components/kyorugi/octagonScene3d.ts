@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { FacialExpression } from '../../types/taekwondo';
 import type {
   BeltAppearanceUpdate,
   CameraPreset,
@@ -537,6 +538,8 @@ export function createOctagon3DScene(
   const tmpTarget = new THREE.Vector3();
   let lastImpactId = -1;
   let lastFootPlantId = -1;
+  let chungKihapTimer = 0;
+  let hongKihapTimer = 0;
   let currentPreset: CameraPreset = options.initialPreset ?? 'broadcast';
 
   // Smooth ~85ms pose cross-fade buffers eliminating any single-frame transition snaps!
@@ -629,8 +632,53 @@ export function createOctagon3DScene(
     action !== 'switch-hop' &&
     !action.includes('feint');
 
+  const isTurningKickAction = (action: string) =>
+    action === 'dwit-chagi' ||
+    action === 'tornado-kick' ||
+    action === 'dwi-huryeo-chagi' ||
+    action === 'turn-body-kick' ||
+    action === 'turn-head-kick';
+
+  const resolveFighterExpression = (
+    f: OctagonFighterRenderInput,
+    kihapTimer: number
+  ): { expr: FacialExpression; intensity: number } => {
+    // 1. Hitstun / Knockdown / Active Hit Flash -> flinch expression
+    if (
+      f.action === 'hitstun' ||
+      f.action === 'knockdown' ||
+      (f.hitFlashTimer ?? 0) > 0.04
+    ) {
+      return { expr: 'hit', intensity: 1.0 };
+    }
+
+    // 2. Kihap shout during explosive 4pt/5pt turning kicks, PSS scoring bursts, or Victory!
+    if (
+      kihapTimer > 0 ||
+      f.action === 'victory' ||
+      (isTurningKickAction(f.action) && f.phase >= 0.14 && f.phase <= 0.78)
+    ) {
+      return { expr: 'kihap', intensity: 1.0 };
+    }
+
+    // 3. Effort expression during all kicks/punches, feints, and Just-Block parries
+    if (
+      f.justBlock ||
+      f.feint !== null && f.feint !== undefined ||
+      f.action.includes('feint') ||
+      (isStrikingAction(f.action) && f.phase >= 0.08 && f.phase <= 0.84)
+    ) {
+      return { expr: 'effort', intensity: f.justBlock ? 1.0 : 0.88 };
+    }
+
+    // 4. Calm martial focus in bouncing guard & footwork
+    return { expr: 'focused', intensity: 1.0 };
+  };
+
   const update = (state: Octagon3DSceneState, dt: number) => {
     const safeDt = Math.min(0.05, Math.max(0.001, dt));
+    chungKihapTimer = Math.max(0, chungKihapTimer - safeDt);
+    hongKihapTimer = Math.max(0, hongKihapTimer - safeDt);
 
     // Position fighters flush on top of the 3D 8m×8m octagon mat (y = 0.006) & orient cleanly toward each other
     chungRig.root.position.set(state.chung.x, 0.006, state.chung.z);
@@ -714,10 +762,19 @@ export function createOctagon3DScene(
           imp.color,
           1.55
         );
+        // Trigger victorious Kihap shout expression on the scoring attacker!
+        if (imp.defender === 'hong') chungKihapTimer = 0.45;
+        else hongKihapTimer = 0.45;
       }
       const targetRig = imp.defender === 'chung' ? chungRig : hongRig;
       targetRig.triggerHitFlash(imp.targetZone, 1.0);
     }
+
+    // Drive dynamic SkinnedMesh facial expressions (focused / effort / kihap / hit)
+    const chungExpr = resolveFighterExpression(state.chung, chungKihapTimer);
+    const hongExpr = resolveFighterExpression(state.hong, hongKihapTimer);
+    chungRig.setExpression(chungExpr.expr, chungExpr.intensity);
+    hongRig.setExpression(hongExpr.expr, hongExpr.intensity);
 
     particles.update(safeDt);
 

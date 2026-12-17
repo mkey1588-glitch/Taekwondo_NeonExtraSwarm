@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  createTaekwondoHumanoid,
+  getKyorugiFighterPose3D,
+  validatePoseFinite,
+} from '../../humanoid3d';
+import {
   buildMatchReplayRecording,
   buildOnDemandIvrIncident,
   createSparringSimulation,
@@ -317,5 +322,49 @@ describe('Olympic Kyorugi v2.0 3D Combat Engine', () => {
     expect(reanalyzed.wrongZoneBlocks).toBeGreaterThanOrEqual(1);
     expect(reanalyzed.feintConversions).toBeGreaterThanOrEqual(2);
     expect(reanalyzed.coachingTips.every((tip) => tip.zh && tip.en && tip.ko)).toBe(true);
+  });
+
+  it('drives continuous SkinnedMesh Kyorugi rigs cleanly through extreme 180° Axe & 360° Spinning Hook Kicks and all facial expressions', () => {
+    const chungRig = createTaekwondoHumanoid({
+      mode: 'kyorugi',
+      corner: 'chung',
+      beltPrimary: '#111622',
+      danBars: 2,
+    });
+    const hongRig = createTaekwondoHumanoid({
+      mode: 'kyorugi',
+      corner: 'hong',
+      beltPrimary: '#111622',
+      danBars: 3,
+    });
+
+    expect(chungRig.isSkinned).toBe(true);
+    expect(hongRig.isSkinned).toBe(true);
+
+    const extremeActions = ['naeryeo-chagi', 'dwi-huryeo-chagi', 'dwit-chagi', 'tornado-kick'];
+    const phases = [0, 0.25, 0.55, 0.8, 1.0];
+    const expressions = ['focused', 'effort', 'kihap', 'hit'] as const;
+
+    for (const action of extremeActions) {
+      for (const phase of phases) {
+        const pose = getKyorugiFighterPose3D({
+          action,
+          phase,
+          timeSec: phase,
+          stanceSide: 'left',
+        });
+        expect(validatePoseFinite(pose).valid).toBe(true);
+        chungRig.applyPose(pose, 0.016);
+        hongRig.applyPose(pose, 0.016);
+      }
+    }
+
+    for (const expr of expressions) {
+      expect(() => chungRig.setExpression(expr, 1.0)).not.toThrow();
+      expect(() => hongRig.setExpression(expr, 0.9)).not.toThrow();
+    }
+
+    chungRig.dispose();
+    hongRig.dispose();
   });
 });

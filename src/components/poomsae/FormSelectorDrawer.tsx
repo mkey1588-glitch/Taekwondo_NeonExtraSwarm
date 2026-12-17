@@ -316,27 +316,33 @@ export const FormSelectorDrawer: React.FC<FormSelectorDrawerProps> = ({
       {isOpen && (
         <div className="border-t border-white/10 px-4 py-4 bg-[#0B101A]/95 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-1.5 p-1 rounded-xl bg-white/[0.04] border border-white/10">
-              {(
-                [
-                  { id: 'all', label: `${ui.filterAll} (${forms.length})` },
-                  { id: 'taegeuk', label: `${ui.filterTaegeuk} (${taegeukForms.length})` },
-                  { id: 'dan', label: `${ui.filterDan} (${danForms.length})` },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setTierFilter(tab.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                    tierFilter === tab.id
-                      ? 'bg-[#1E6BFF] text-white shadow-[0_0_14px_-3px_rgba(30,107,255,0.65)]'
-                      : 'text-[#A9B2C3] hover:text-[#F5F2EB]'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5 p-1 rounded-xl bg-white/[0.04] border border-white/10">
+                {(
+                  [
+                    { id: 'all', label: `${ui.filterAll} (${forms.length})` },
+                    { id: 'taegeuk', label: `${ui.filterTaegeuk} (${taegeukForms.length})` },
+                    { id: 'dan', label: `${ui.filterDan} (${danForms.length})` },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setTierFilter(tab.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                      tierFilter === tab.id
+                        ? 'bg-[#1E6BFF] text-white shadow-[0_0_14px_-3px_rgba(30,107,255,0.65)]'
+                        : 'text-[#A9B2C3] hover:text-[#F5F2EB]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#22C58B]/12 border border-[#22C58B]/35 text-[11px] font-semibold text-[#6EE7B7]">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>{t('poomsae.full17Badge')}</span>
+              </span>
             </div>
 
             <div className="relative flex-1 min-w-[200px] max-w-xs">

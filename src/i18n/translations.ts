@@ -251,6 +251,12 @@ export const TRANSLATIONS: Record<Locale, Record<string, string>> = {
     'poomsae.phaseRotation': '轴转',
     'poomsae.phaseImpact': '定型',
     'poomsae.phaseRechamber': '稳态',
+    'poomsae.full17Badge': '全部17套官方全动数 · 404动',
+    'engine3d.skinnedBadge': '3D 连续蒙皮骨骼',
+    'engine3d.exprFocused': '凝神专注',
+    'engine3d.exprKihap': '发声气合',
+    'engine3d.exprEffort': '爆发发力',
+    'engine3d.exprHit': '受击反应',
   },
 
   en: {
@@ -503,6 +509,12 @@ export const TRANSLATIONS: Record<Locale, Record<string, string>> = {
     'poomsae.phaseRotation': 'Twist',
     'poomsae.phaseImpact': 'Kime',
     'poomsae.phaseRechamber': 'Hold',
+    'poomsae.full17Badge': 'All 17 Official Full Forms · 404 Moves',
+    'engine3d.skinnedBadge': 'SkinnedMesh 3D Rig',
+    'engine3d.exprFocused': 'Focused',
+    'engine3d.exprKihap': 'Kihap Shout',
+    'engine3d.exprEffort': 'Peak Effort',
+    'engine3d.exprHit': 'Impact Flinch',
   },
 
   ko: {
@@ -755,5 +767,11 @@ export const TRANSLATIONS: Record<Locale, Record<string, string>> = {
     'poomsae.phaseRotation': '축회전',
     'poomsae.phaseImpact': '절도',
     'poomsae.phaseRechamber': '안정',
+    'poomsae.full17Badge': '국기원 17품새 전 동작 · 404동작',
+    'engine3d.skinnedBadge': '3D 스킨드 메시',
+    'engine3d.exprFocused': '집중',
+    'engine3d.exprKihap': '기합',
+    'engine3d.exprEffort': '발력',
+    'engine3d.exprHit': '충격',
   },
 };

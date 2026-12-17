@@ -76,45 +76,50 @@ describe('Kukkiwon Poomsae Data Integrity', () => {
     }
   });
 
-  it('matches exact Kukkiwon specs for Koryo (30), Keumgang (27), Taebaek (26) and Dan forms', () => {
-    const koryo = getPoomsaeById('koryo')!;
-    expect(koryo.movementCount).toBe(30);
-    expect(koryo.steps).toHaveLength(30);
-    expect(koryo.kihapSteps).toEqual([16, 30]);
-    expect(koryo.yeonmuseonGlyph).toBe('士');
+  it('matches exact Kukkiwon full canonical specs for all 9 Dan forms (Koryo–Ilyeo) and 404 total movements', () => {
+    const expectedDan: Array<{
+      id: string;
+      moves: number;
+      kihaps: number[];
+      glyph: string;
+    }> = [
+      { id: 'koryo', moves: 30, kihaps: [16, 30], glyph: '士' },
+      { id: 'keumgang', moves: 27, kihaps: [13, 27], glyph: '山' },
+      { id: 'taebaek', moves: 26, kihaps: [12, 26], glyph: '工' },
+      { id: 'pyongwon', moves: 21, kihaps: [10, 21], glyph: '一' },
+      { id: 'sipjin', moves: 28, kihaps: [15, 28], glyph: '十' },
+      { id: 'jitae', moves: 28, kihaps: [14, 28], glyph: 'ㅗ' },
+      { id: 'chonkwon', moves: 27, kihaps: [13, 27], glyph: 'ㅜ' },
+      { id: 'hansoo', moves: 27, kihaps: [15, 27], glyph: '水' },
+      { id: 'ilyeo', moves: 23, kihaps: [12, 23], glyph: '卍' },
+    ];
 
-    const keumgang = getPoomsaeById('keumgang')!;
-    expect(keumgang.movementCount).toBe(27);
-    expect(keumgang.steps).toHaveLength(27);
-    expect(keumgang.kihapSteps).toEqual([13, 27]);
-    expect(keumgang.yeonmuseonGlyph).toBe('山');
+    for (const spec of expectedDan) {
+      const form = getPoomsaeById(spec.id);
+      expect(form, `Missing Dan form ${spec.id}`).toBeDefined();
+      expect(form!.isFullSequence, `${spec.id} isFullSequence`).toBe(true);
+      expect(form!.movementCount, `${spec.id} movementCount`).toBe(spec.moves);
+      expect(form!.steps, `${spec.id} steps length`).toHaveLength(spec.moves);
+      expect(form!.kihapSteps, `${spec.id} kihapSteps`).toEqual(spec.kihaps);
+      expect(form!.yeonmuseonGlyph, `${spec.id} glyph`).toBe(spec.glyph);
 
-    const taebaek = getPoomsaeById('taebaek')!;
-    expect(taebaek.movementCount).toBe(26);
-    expect(taebaek.steps).toHaveLength(26);
-    expect(taebaek.kihapSteps).toEqual([12, 26]);
-    expect(taebaek.yeonmuseonGlyph).toBe('工');
-
-    for (const danId of [
-      'pyongwon',
-      'sipjin',
-      'jitae',
-      'chonkwon',
-      'hansoo',
-      'ilyeo',
-    ]) {
-      const form = getPoomsaeById(danId);
-      expect(form).toBeDefined();
-      expect(form!.steps.length).toBeGreaterThanOrEqual(10);
-      expect(form!.yeonmuseonGlyph.length).toBeGreaterThan(0);
+      const stepKihaps = form!.steps
+        .filter((s) => s.isKihap)
+        .map((s) => s.stepNumber);
+      expect(stepKihaps, `${spec.id} step isKihap markers`).toEqual(spec.kihaps);
     }
+
+    const totalMovements = POOMSAE_LIST.reduce((sum, f) => sum + f.steps.length, 0);
+    expect(totalMovements).toBe(404);
   });
 
-  it('validates normalized Yeonmuseon floor coordinates, directions, and canonical IDs across all 17 forms', () => {
+  it('validates normalized Yeonmuseon floor coordinates, directions, and canonical IDs across all 17 forms (404 steps)', () => {
     const validStances = new Set<string>(CANONICAL_STANCE_IDS);
     const validTechniques = new Set<string>(CANONICAL_TECHNIQUE_IDS);
 
     for (const form of POOMSAE_LIST) {
+      expect(form.isFullSequence).toBe(true);
+      expect(form.steps).toHaveLength(form.movementCount);
       form.steps.forEach((step, index) => {
         expect(step.stepNumber).toBe(index + 1);
         expect(step.floorX).toBeGreaterThanOrEqual(0);
@@ -123,8 +128,14 @@ describe('Kukkiwon Poomsae Data Integrity', () => {
         expect(step.floorY).toBeLessThanOrEqual(100);
         expect(step.directionDeg).toBeGreaterThanOrEqual(0);
         expect(step.directionDeg).toBeLessThan(360);
-        expect(validStances.has(step.stanceId)).toBe(true);
-        expect(validTechniques.has(step.techniqueId)).toBe(true);
+        expect(validStances.has(step.stanceId), `${form.id}#${step.stepNumber} stance ${step.stanceId}`).toBe(true);
+        expect(validTechniques.has(step.techniqueId), `${form.id}#${step.stepNumber} tech ${step.techniqueId}`).toBe(true);
+        if (step.secondaryTechniqueId) {
+          expect(
+            validTechniques.has(step.secondaryTechniqueId),
+            `${form.id}#${step.stepNumber} secondary ${step.secondaryTechniqueId}`
+          ).toBe(true);
+        }
         expect(step.stanceKo.length).toBeGreaterThan(0);
         expect(step.techniqueKo.length).toBeGreaterThan(0);
         expect(step.keyCheckpoints.length).toBeGreaterThan(0);

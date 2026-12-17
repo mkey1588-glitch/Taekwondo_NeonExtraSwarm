@@ -22,6 +22,8 @@ export interface LocalizedText {
 
 export type KukkiwonPhaseKey = 'chamber' | 'rotation' | 'impact' | 'rechamber';
 
+export type FacialExpression = 'focused' | 'kihap' | 'effort' | 'hit';
+
 export interface KukkiwonPhaseBreakdown {
   phaseKey: KukkiwonPhaseKey;
   label: LocalizedText;

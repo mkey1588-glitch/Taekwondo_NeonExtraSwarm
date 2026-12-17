@@ -51,22 +51,38 @@ export const YeonmuseonMap: React.FC<YeonmuseonMapProps> = ({
   const ui = POOMSAE_UI[locale];
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
+  const isDenseDanForm = form.steps.length >= 23;
+
   const nodes: PlottedNode[] = useMemo(() => {
-    const coordCount = new Map<string, number>();
-    return form.steps.map((step, index) => {
+    // Group nodes falling within a 4-unit spatial bucket so dense overlapping
+    // High-Dan return tracks (e.g. Pyongwon 一 21m, Sipjin 十 28m, Jitae ㅗ 28m,
+    // Chonkwon ㅜ 27m, Hansoo 水 27m, Ilyeo 卍 23m) fan out cleanly for 1-click study.
+    const bucketMembers = new Map<string, number[]>();
+    const rawCoords = form.steps.map((step, index) => {
       const rawX = toSvgCoord(step.floorX);
       const rawY = toSvgCoord(step.floorY);
-      const key = `${Math.round(step.floorX)}_${Math.round(step.floorY)}`;
-      const seen = coordCount.get(key) ?? 0;
-      coordCount.set(key, seen + 1);
+      const key = `${Math.round(step.floorX / 4)}_${Math.round(step.floorY / 4)}`;
+      const list = bucketMembers.get(key) ?? [];
+      list.push(index);
+      bucketMembers.set(key, list);
+      return { rawX, rawY, key };
+    });
+
+    return form.steps.map((step, index) => {
+      const { rawX, rawY, key } = rawCoords[index];
+      const members = bucketMembers.get(key) ?? [index];
+      const slot = members.indexOf(index);
+      const totalInBucket = members.length;
 
       let jitterX = 0;
       let jitterY = 0;
-      if (seen > 0) {
-        const ang = (seen * 2.2) % (Math.PI * 2);
-        const rad = Math.min(7.5, 3.6 + seen * 1.4);
-        jitterX = Math.cos(ang) * rad;
-        jitterY = Math.sin(ang) * rad;
+      if (totalInBucket > 1) {
+        // Golden-angle compact micro-ring keeps every stacked step individually clickable
+        const ringLayer = Math.floor(slot / 6);
+        const angle = (slot * 2.39996) % (Math.PI * 2);
+        const radius = Math.min(11.5, 4.4 + ringLayer * 3.6 + (totalInBucket > 3 ? 1.2 : 0));
+        jitterX = Math.cos(angle) * radius;
+        jitterY = Math.sin(angle) * radius;
       }
 
       return {
@@ -74,8 +90,8 @@ export const YeonmuseonMap: React.FC<YeonmuseonMapProps> = ({
         step,
         rawX,
         rawY,
-        x: Math.max(16, Math.min(VIEW_SIZE - 16, rawX + jitterX)),
-        y: Math.max(16, Math.min(VIEW_SIZE - 16, rawY + jitterY)),
+        x: Math.max(15, Math.min(VIEW_SIZE - 15, rawX + jitterX)),
+        y: Math.max(15, Math.min(VIEW_SIZE - 15, rawY + jitterY)),
       };
     });
   }, [form.steps]);
@@ -292,10 +308,10 @@ export const YeonmuseonMap: React.FC<YeonmuseonMapProps> = ({
                 )}
 
                 <circle
-                  r={isCurrent ? 5.2 : isKihap ? 4.2 : 3.4}
+                  r={isCurrent ? 5.2 : isKihap ? 4.1 : isDenseDanForm ? 2.9 : 3.4}
                   fill={fill}
                   stroke={stroke}
-                  strokeWidth={isCurrent ? 1.8 : 1.1}
+                  strokeWidth={isCurrent ? 1.8 : 1.05}
                 />
               </g>
             );

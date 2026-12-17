@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type {
+  FacialExpression,
   PoomsaeFaultType,
   PoomsaeForm,
   PoomsaeStep,
@@ -651,6 +652,8 @@ export const PoomsaeCanvas: React.FC<PoomsaeCanvasProps> = ({
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [kihapBannerVisible, setKihapBannerVisible] = useState(false);
   const [livePhaseRatio, setLivePhaseRatio] = useState(1.0);
+  const [isSkinnedRig, setIsSkinnedRig] = useState(true);
+  const [liveExpression, setLiveExpression] = useState<FacialExpression>('focused');
 
   // Latest props ref for 60fps loop without recreating WebGL context
   const propsRef = useRef({
@@ -725,6 +728,8 @@ export const PoomsaeCanvas: React.FC<PoomsaeCanvasProps> = ({
     kihapFired: false,
     stompFired: false,
     snapFired: false,
+    manualKihapExprTimer: 0,
+    lastExpression: 'focused' as FacialExpression,
     lastPhaseEmitAt: 0,
     lastEmittedRatio: -1,
     lastStepKey: `${form.id}-${step.stepNumber}-${fault ?? 'none'}-${stepTransitionKey ?? ''}`,
@@ -849,6 +854,7 @@ export const PoomsaeCanvas: React.FC<PoomsaeCanvasProps> = ({
     rig.root.position.set(sx, 0, sz);
     rig.root.rotation.y = directionDegToYawRad(propsRef.current.step.directionDeg);
     scene.add(rig.root);
+    setIsSkinnedRig(Boolean(rig.isSkinned));
 
     const trailA = new RibbonTrail3D({ maxPoints: 24, lifetime: 0.36, width: 0.09, color: 0x3b82f6, opacity: 0.8 });
     const trailB = new RibbonTrail3D({ maxPoints: 20, lifetime: 0.34, width: 0.08, color: 0xf0b93a, opacity: 0.72 });
@@ -935,6 +941,36 @@ export const PoomsaeCanvas: React.FC<PoomsaeCanvasProps> = ({
       const finalPose = st.transitionT >= 0.999 ? phasePose : blendPoses(st.fromPose, phasePose, smoothBlend);
       st.currentPose = finalPose;
       rig.applyPose(finalPose, dt);
+
+      // Drive expressive 3D facial rig: fierce open-mouth Kihap shout on Kihap moves/bursts,
+      // intense furrowed-brow Effort during kicks & explosive blocks, calm Focused at rest.
+      st.manualKihapExprTimer = Math.max(0, st.manualKihapExprTimer - dt);
+      let nextExpr: FacialExpression = 'focused';
+      let exprIntensity = 0.6;
+      if (st.manualKihapExprTimer > 0) {
+        nextExpr = 'kihap';
+        exprIntensity = Math.min(1, 0.55 + st.manualKihapExprTimer * 0.6);
+      } else if (p.step.isKihap && p.fault !== 'missed-kihap' && st.transitionT >= 0.42) {
+        nextExpr = 'kihap';
+        // Hold crisp Kihap shout posture clearly visible when paused/studying a Kihap step
+        exprIntensity = st.transitionT < 0.85 ? 1.0 : 0.88;
+      } else if (
+        p.fault !== 'missed-kihap' &&
+        (isKickTech(p.step.techniqueId) || p.step.tempo === 'explosive' || p.step.tempo === 'fast') &&
+        st.transitionT >= 0.22 &&
+        st.transitionT <= 0.92
+      ) {
+        nextExpr = 'effort';
+        exprIntensity = isKickTech(p.step.techniqueId) ? 0.92 : 0.78;
+      } else if (p.step.tempo !== 'slow' && st.transitionT >= 0.30 && st.transitionT <= 0.76) {
+        nextExpr = 'effort';
+        exprIntensity = 0.65;
+      }
+      rig.setExpression(nextExpr, exprIntensity);
+      if (nextExpr !== st.lastExpression) {
+        st.lastExpression = nextExpr;
+        setLiveExpression(nextExpr);
+      }
 
       // Keep camera smoothly tracking athlete's floor position
       const targetY = p.cameraPreset === 'top-down' ? 0.15 : 0.94;
@@ -1131,6 +1167,7 @@ export const PoomsaeCanvas: React.FC<PoomsaeCanvasProps> = ({
     const st = animRef.current;
     if (kihapBurstNonce === st.lastKihapNonce) return;
     st.lastKihapNonce = kihapBurstNonce;
+    st.manualKihapExprTimer = 1.05;
 
     const particles = threeRef.current.particles;
     if (particles) {
@@ -1159,6 +1196,32 @@ export const PoomsaeCanvas: React.FC<PoomsaeCanvasProps> = ({
     >
       {/* True 3D WebGL Mount Container */}
       <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
+
+      {/* Subtle Studio SkinnedMesh 3D + Live Facial Expression Telemetry Pill */}
+      {isSkinnedRig && (
+        <div className="absolute top-12 left-3 z-10 pointer-events-none hidden sm:flex items-center gap-1.5 rounded-lg bg-[#090C12]/72 backdrop-blur-md border border-white/10 px-2 py-1 text-[10px] font-semibold text-[#A9B2C3]">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#4C8DFF]" />
+          <span className="text-[#DCE8FF]">{t('engine3d.skinnedBadge')}</span>
+          <span className="text-white/25">·</span>
+          <span
+            className={
+              liveExpression === 'kihap'
+                ? 'text-[#FFD466] font-bold'
+                : liveExpression === 'effort'
+                ? 'text-[#FF858E]'
+                : 'text-[#6EE7B7]'
+            }
+          >
+            {liveExpression === 'kihap'
+              ? t('engine3d.exprKihap')
+              : liveExpression === 'effort'
+              ? t('engine3d.exprEffort')
+              : liveExpression === 'hit'
+              ? t('engine3d.exprHit')
+              : t('engine3d.exprFocused')}
+          </span>
+        </div>
+      )}
 
       {/* 3D Biomechanics Spec Telemetry Readout Pill */}
       {showBiomechanics && (

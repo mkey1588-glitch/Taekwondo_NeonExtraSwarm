@@ -1,6 +1,7 @@
 export * from './types';
 export * from './poseMath';
 export * from './dobokTextures';
+export * from './skinnedDobokBuilder';
 export * from './buildHumanoidMesh';
 export * from './poomsaePoses3d';
 export * from './kyorugiPoses3d';

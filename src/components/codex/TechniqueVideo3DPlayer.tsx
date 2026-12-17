@@ -435,6 +435,20 @@ export const TechniqueVideo3DPlayer: React.FC<TechniqueVideo3DPlayerProps> = ({
 
       rig.applyPose(pose, rawDt * Math.max(0.35, s.speed));
 
+      // Expressive facial rig synced to 4-phase Kukkiwon effort / Kime shout
+      if (s.phase >= 0.5 && s.phase <= 0.72) {
+        const isHighPower =
+          pose.activeLimb?.includes('leg') ||
+          s.techniqueId.includes('chagi') ||
+          s.techniqueId.includes('jireugi') ||
+          Boolean(s.comboSequence?.length);
+        rig.setExpression(isHighPower ? 'kihap' : 'effort', 0.85);
+      } else if (s.phase >= 0.25 && s.phase < 0.5) {
+        rig.setExpression('effort', 0.6);
+      } else {
+        rig.setExpression('focused', 0.5);
+      }
+
       // Update kinetic limb trail during rotation -> impact window
       const trailJoint = resolveTrailJoint(pose.activeLimb);
       if (trailJoint && s.isPlaying && s.phase >= 0.24 && s.phase <= 0.78) {
@@ -555,6 +569,9 @@ export const TechniqueVideo3DPlayer: React.FC<TechniqueVideo3DPlayerProps> = ({
           </span>
           <span className="rounded bg-gold/15 px-1.5 py-0.5 font-score text-[10px] font-bold text-gold-bright">
             {speed}×
+          </span>
+          <span className="hidden rounded border border-chung/40 bg-chung/15 px-1.5 py-0.5 text-[10px] font-semibold text-chung-bright sm:inline">
+            {t('engine3d.skinnedBadge')}
           </span>
         </div>
 
