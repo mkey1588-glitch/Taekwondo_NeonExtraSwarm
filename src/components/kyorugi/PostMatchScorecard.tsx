@@ -8,8 +8,13 @@ import {
   Trophy,
 } from 'lucide-react';
 import type {
+  ControlMode,
   MatchState,
+  OlympicTournamentState,
   OlympicWeightClass,
+  TournamentPlacement,
+  TournamentSeed,
+  TournamentStage,
   WinReason,
 } from '../../types/taekwondo';
 import { useI18n } from '../../i18n';
@@ -21,6 +26,13 @@ export interface PostMatchScorecardProps {
   playerName: string;
   aiProfile: AiArchetypeProfile;
   weightClass: OlympicWeightClass;
+  controlMode?: ControlMode;
+  tournamentContext?: {
+    stage: TournamentStage;
+    opponentSeed: TournamentSeed;
+    nextStatus: OlympicTournamentState['status'];
+    placement?: TournamentPlacement;
+  } | null;
   rewardSummary: {
     xpEarned: number;
     ratingDelta: number;
@@ -31,6 +43,7 @@ export interface PostMatchScorecardProps {
   onBackToSetup: () => void;
   onReviewReplay: () => void;
   onNextOpponent?: () => void;
+  onReturnToTournament?: () => void;
 }
 
 const WIN_REASON_TITLES: Record<WinReason, { zh: string; en: string; ko: string }> = {
@@ -47,17 +60,39 @@ export function PostMatchScorecard({
   playerName,
   aiProfile,
   weightClass,
+  controlMode = 'solo-ai',
+  tournamentContext = null,
   rewardSummary,
   onRematch,
   onBackToSetup,
   onReviewReplay,
   onNextOpponent,
+  onReturnToTournament,
 }: PostMatchScorecardProps) {
   const { locale, lt, pick } = useI18n();
   const playerWon = matchState.winner === 'chung';
+  const isLocal2P = controlMode === 'local-2p';
+  const opponentLabel = isLocal2P
+    ? locale === 'zh'
+      ? '玩家 2 (红方)'
+      : locale === 'ko'
+        ? '플레이어 2 (홍)'
+        : 'Player 2 (Hong)'
+    : tournamentContext
+      ? `${tournamentContext.opponentSeed.countryFlag} ${pick({
+          zh: tournamentContext.opponentSeed.nameZh,
+          en: tournamentContext.opponentSeed.name,
+          ko: tournamentContext.opponentSeed.nameKo,
+        })}`
+      : lt(aiProfile.name);
   const reasonLabel = lt(
     WIN_REASON_TITLES[matchState.winReason ?? 'PTF']
   );
+  const isPodiumEarned =
+    tournamentContext &&
+    (tournamentContext.placement === 'gold' ||
+      tournamentContext.placement === 'silver' ||
+      tournamentContext.placement === 'bronze');
 
   return (
     <div
@@ -88,17 +123,29 @@ export function PostMatchScorecard({
             />
           </div>
           <h2 className="font-display-regal mt-1.5 text-2xl font-bold text-[#F5F2EB] sm:text-3xl">
-            {playerWon
-              ? locale === 'zh'
-                ? '奥运实战获胜！'
-                : locale === 'ko'
-                  ? '올림픽 겨루기 승리!'
-                  : 'OLYMPIC BOUT VICTORY'
-              : locale === 'zh'
-                ? '本场惜败，继续精进'
-                : locale === 'ko'
-                  ? '아쉬운 패배 — 복기해 보세요'
-                  : 'DEFEATED ON THE OCTAGON'}
+            {isLocal2P
+              ? playerWon
+                ? locale === 'zh'
+                  ? 'P1 青方获胜！'
+                  : locale === 'ko'
+                    ? 'P1 청 코너 승리!'
+                    : 'P1 CHUNG VICTORY!'
+                : locale === 'zh'
+                  ? 'P2 红方获胜！'
+                  : locale === 'ko'
+                    ? 'P2 홍 코너 승리!'
+                    : 'P2 HONG VICTORY!'
+              : playerWon
+                ? locale === 'zh'
+                  ? '奥运实战获胜！'
+                  : locale === 'ko'
+                    ? '올림픽 겨루기 승리!'
+                    : 'OLYMPIC BOUT VICTORY'
+                : locale === 'zh'
+                  ? '本场惜败，继续精进'
+                  : locale === 'ko'
+                    ? '아쉬운 패배 — 복기해 보세요'
+                    : 'DEFEATED ON THE OCTAGON'}
           </h2>
           <p className="mt-1 text-xs text-[#A9B2C3]">
             {pick({ zh: weightClass.labelZh, en: weightClass.label, ko: weightClass.labelKo })} ·{' '}
@@ -112,7 +159,7 @@ export function PostMatchScorecard({
               <tr className="border-b border-white/10 bg-white/5 text-[10px] uppercase tracking-wider text-[#A9B2C3]">
                 <th className="px-3.5 py-2.5">{locale === 'zh' ? '局次' : 'Round'}</th>
                 <th className="px-3.5 py-2.5 text-[#93C5FD]">{playerName}</th>
-                <th className="px-3.5 py-2.5 text-[#FCA5A5]">{lt(aiProfile.name)}</th>
+                <th className="px-3.5 py-2.5 text-[#FCA5A5]">{opponentLabel}</th>
                 <th className="px-3.5 py-2.5">{locale === 'zh' ? '判定' : 'Decision'}</th>
               </tr>
             </thead>
@@ -204,29 +251,52 @@ export function PostMatchScorecard({
           </button>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={onBackToSetup}
-              className="cursor-pointer rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-xs font-bold text-[#F5F2EB] transition hover:bg-white/10"
-            >
-              {locale === 'zh' ? '对战设置' : 'Setup'}
-            </button>
-            <button
-              type="button"
-              onClick={onRematch}
-              className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#1E6BFF]/50 bg-[#1E6BFF]/20 px-3.5 py-2.5 text-xs font-bold text-[#93C5FD] transition hover:bg-[#1E6BFF]/35"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              {locale === 'zh' ? '再战一局' : 'Rematch'}
-            </button>
-            {playerWon && onNextOpponent && (
+            {tournamentContext && onReturnToTournament ? (
               <button
                 type="button"
-                onClick={onNextOpponent}
-                className="cursor-pointer rounded-xl bg-gradient-to-r from-[#F0B93A] to-[#FFD466] px-4 py-2.5 text-xs font-extrabold tracking-wide text-[#090C12] shadow-lg transition hover:brightness-105"
+                onClick={onReturnToTournament}
+                className="gold-glow flex cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#F0B93A] to-[#FFD466] px-4 py-2.5 text-xs font-extrabold tracking-wide text-[#090C12] shadow-lg transition hover:brightness-105"
               >
-                {locale === 'zh' ? '挑战下一流派 →' : 'NEXT OPPONENT →'}
+                <Trophy className="h-4 w-4" />
+                {isPodiumEarned
+                  ? locale === 'zh'
+                    ? '进入奥运领奖台仪式 →'
+                    : locale === 'ko'
+                      ? '올림픽 시상식 입장 →'
+                      : 'ENTER MEDAL PODIUM →'
+                  : locale === 'zh'
+                    ? '返回奥运16强晋级图 →'
+                    : locale === 'ko'
+                      ? '올림픽 16강 대진표로 →'
+                      : 'RETURN TO OLYMPIC BRACKET →'}
               </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={onBackToSetup}
+                  className="cursor-pointer rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-xs font-bold text-[#F5F2EB] transition hover:bg-white/10"
+                >
+                  {locale === 'zh' ? '对战设置' : 'Setup'}
+                </button>
+                <button
+                  type="button"
+                  onClick={onRematch}
+                  className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#1E6BFF]/50 bg-[#1E6BFF]/20 px-3.5 py-2.5 text-xs font-bold text-[#93C5FD] transition hover:bg-[#1E6BFF]/35"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  {locale === 'zh' ? '再战一局' : 'Rematch'}
+                </button>
+                {!isLocal2P && playerWon && onNextOpponent && (
+                  <button
+                    type="button"
+                    onClick={onNextOpponent}
+                    className="cursor-pointer rounded-xl bg-gradient-to-r from-[#F0B93A] to-[#FFD466] px-4 py-2.5 text-xs font-extrabold tracking-wide text-[#090C12] shadow-lg transition hover:brightness-105"
+                  >
+                    {locale === 'zh' ? '挑战下一流派 →' : 'NEXT OPPONENT →'}
+                  </button>
+                )}
+              </>
             )}
           </div>
         </div>

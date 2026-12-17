@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Bot,
   Dumbbell,
   FastForward,
   Film,
+  Gamepad2,
   Gavel,
   Pause,
   Play,
   RotateCcw,
   Settings2,
   Swords,
+  Trophy,
+  Users,
   Volume2,
 } from 'lucide-react';
 import type {
@@ -16,11 +20,16 @@ import type {
   BlockZone,
   CombatAttackId,
   CombatMoveId,
+  ControlMode,
   FeintId,
   FootworkId,
   IVRAppealRequest,
   IVRAppealResult,
+  OlympicTournamentState,
   PageProps,
+  TournamentPlacement,
+  TournamentSeed,
+  TournamentStage,
 } from '../types/taekwondo';
 import {
   GAMJEOM_RULES,
@@ -29,6 +38,15 @@ import {
   REFEREE_SCENARIOS,
 } from '../data/kyorugiRules';
 import { BELT_DRILLS, COMBO_CATALOG } from '../data/combatCurriculum';
+import {
+  createOlympicTournament,
+  getActivePlayerMatch,
+  getMedalFromPlacement,
+  getOpponentForPlayer,
+  getRankingPointsForPlacement,
+  recordPlayerTournamentMatchResult,
+  startTournamentFromWeighIn,
+} from '../engine/rules/tournamentEngine';
 import { useDojangStore } from '../store/useDojangStore';
 import { soundEngine } from '../audio/soundEngine';
 import { useI18n } from '../i18n';
@@ -47,12 +65,18 @@ import {
   buildMatchReplayRecording,
   buildOnDemandIvrIncident,
   createSparringSimulation,
+  EMPTY_PLAYER_INPUT,
   getActiveRound,
   startNextMatchRound,
   stepSparringSimulation,
   WT_RULES_BRIDGE,
   type SparringSimulationState,
 } from '../engine/combat/sparringEngine';
+import {
+  mergePlayerInputs,
+  pollGamepadInputs,
+  type GamepadPollMemory,
+} from '../engine/combat/gamepadInput';
 import {
   OctagonCanvas,
   type LiveOctagonRenderState,
@@ -62,19 +86,39 @@ import { ActionDeck } from '../components/kyorugi/ActionDeck';
 import { IVRReplayModal } from '../components/kyorugi/IVRReplayModal';
 import { PostMatchScorecard } from '../components/kyorugi/PostMatchScorecard';
 import { MatchSetupPanel } from '../components/kyorugi/MatchSetupPanel';
+import { TournamentBracketPanel } from '../components/kyorugi/TournamentBracketPanel';
 import { BeltDrillsPanel } from '../components/kyorugi/BeltDrillsPanel';
 import { ReplayAnalysisPanel } from '../components/kyorugi/ReplayAnalysisPanel';
 import { RefereeLab } from '../components/kyorugi/RefereeLab';
 import { LiveEventTicker } from '../components/kyorugi/LiveEventTicker';
 
-type KyorugiTab = 'match' | 'drills' | 'replay' | 'referee';
+type KyorugiTab = 'match' | 'tournament' | 'drills' | 'replay' | 'referee';
 type MatchPhase = 'ready' | 'live' | 'setup';
 
 function normalizeInitialTab(tab?: string): KyorugiTab {
+  if (tab === 'tournament' || tab === 'bracket' || tab === 'olympic') {
+    return 'tournament';
+  }
   if (tab === 'drills' || tab === 'training' || tab === 'dojo') return 'drills';
   if (tab === 'replay' || tab === 'review') return 'replay';
   if (tab === 'referee' || tab === 'lab' || tab === 'rules') return 'referee';
   return 'match';
+}
+
+function mapSeedTierToAiArchetype(
+  tier: TournamentSeed['aiTier']
+): AiArchetypeId {
+  switch (tier) {
+    case 'novice':
+      return 'novice';
+    case 'national':
+      return 'counter';
+    case 'grand-prix':
+      return 'tactician';
+    case 'olympic':
+    default:
+      return 'olympian';
+  }
 }
 
 function getPartnerModeForDrill(drill: BeltDrillDefinition) {
@@ -90,6 +134,9 @@ export function KyorugiArena(props: PageProps) {
     recordKyorugiMatch,
     recordDrillResult,
     saveMatchReplay,
+    setActiveTournament,
+    awardTournamentMedal,
+    addWorldRankingPoints,
   } = useDojangStore();
 
   const initialNormalizedTab = normalizeInitialTab(props.initialTab);
@@ -99,8 +146,24 @@ export function KyorugiArena(props: PageProps) {
   const [matchPhase, setMatchPhase] = useState<MatchPhase>('ready');
   const [selectedWeightClassId, setSelectedWeightClassId] = useState<string>('m-68');
   const [selectedAiId, setSelectedAiId] = useState<AiArchetypeId>('novice');
+  const [controlMode, setControlMode] = useState<ControlMode>('solo-ai');
   const [roundDurationSec, setRoundDurationSec] = useState<45 | 60 | 120>(60);
   const [isPaused, setIsPaused] = useState(false);
+  const [gamepadCount, setGamepadCount] = useState(0);
+
+  // v5.0 Active Olympic Tournament bout context
+  const [activeTournamentBout, setActiveTournamentBout] = useState<{
+    tournamentId: string;
+    matchId: string;
+    stage: TournamentStage;
+    opponentSeed: TournamentSeed;
+  } | null>(null);
+  const [completedTournamentResult, setCompletedTournamentResult] = useState<{
+    stage: TournamentStage;
+    opponentSeed: TournamentSeed;
+    nextStatus: OlympicTournamentState['status'];
+    placement?: TournamentPlacement;
+  } | null>(null);
 
   // IVR modal, Replay focus, & Post-match scorecard state
   const [activeIvrIncident, setActiveIvrIncident] =
@@ -168,14 +231,18 @@ export function KyorugiArena(props: PageProps) {
       aiId: AiArchetypeId,
       wcId: string,
       duration: number,
-      drill?: BeltDrillDefinition
+      drill?: BeltDrillDefinition,
+      overrideControlMode: ControlMode = 'solo-ai',
+      opponentSignatureMove?: CombatAttackId
     ) => {
       const wc =
         OLYMPIC_WEIGHT_CLASSES.find((w) => w.id === wcId) ??
         OLYMPIC_WEIGHT_CLASSES[0];
       return createSparringSimulation({
         mode,
+        controlMode: mode === 'match' ? overrideControlMode : 'solo-ai',
         aiArchetypeId: aiId,
+        opponentSignatureMove,
         weightClassId: wc.id,
         roundDurationSec: duration,
         pssThresholds: {
@@ -199,24 +266,22 @@ export function KyorugiArena(props: PageProps) {
       selectedAiId,
       selectedWeightClassId,
       roundDurationSec,
-      initialDrill
+      initialDrill,
+      controlMode
     )
   );
 
-  const inputRef = useRef<PlayerInputState>({
-    moveLeft: false,
-    moveRight: false,
-    moveUp: false,
-    moveDown: false,
-    blockZone: null,
-    dash: false,
-    queuedAttack: null,
-    queuedFootwork: null,
-    queuedFeint: null,
-  });
+  const inputRef = useRef<PlayerInputState>({ ...EMPTY_PLAYER_INPUT });
+  const input2Ref = useRef<PlayerInputState>({ ...EMPTY_PLAYER_INPUT });
 
-  // Double-tap detector for A+A (2× Back Slide) and D+D (2× Forward Slide)
+  // Double-tap detector for P1 (A+A / D+D) and P2 (ArrowLeft+Left / ArrowRight+Right)
   const lastTapTimeRef = useRef<{ a: number; d: number }>({ a: 0, d: 0 });
+  const p2TapTimeRef = useRef<{ left: number; right: number }>({
+    left: 0,
+    right: 0,
+  });
+  const gamepadMemoryRef = useRef<Record<number, GamepadPollMemory>>({});
+  const gamepadCountRef = useRef(0);
 
   const canvasRenderRef = useRef<LiveOctagonRenderState>({
     simTime: simRef.current.simTime,
@@ -233,13 +298,35 @@ export function KyorugiArena(props: PageProps) {
   const [, setHudTick] = useState(0);
 
   const startFreshMatch = useCallback(
-    (overrideAiId?: AiArchetypeId, overrideWcId?: string, overrideDur?: 45 | 60 | 120) => {
+    (
+      overrideAiId?: AiArchetypeId,
+      overrideWcId?: string,
+      overrideDur?: 45 | 60 | 120,
+      overrideMode?: ControlMode,
+      keepTournamentBout = false,
+      signatureMove?: CombatAttackId
+    ) => {
       soundEngine.unlockAudio();
       const targetAi = overrideAiId ?? selectedAiId;
       const targetWc = overrideWcId ?? selectedWeightClassId;
       const targetDur = overrideDur ?? roundDurationSec;
+      const targetMode = overrideMode ?? controlMode;
       if (overrideAiId) setSelectedAiId(overrideAiId);
-      simRef.current = createSim('match', targetAi, targetWc, targetDur);
+      if (overrideMode) setControlMode(overrideMode);
+      if (!keepTournamentBout) {
+        setActiveTournamentBout(null);
+        setCompletedTournamentResult(null);
+      }
+      simRef.current = createSim(
+        'match',
+        targetAi,
+        targetWc,
+        targetDur,
+        undefined,
+        targetMode,
+        signatureMove
+      );
+      input2Ref.current = { ...EMPTY_PLAYER_INPUT };
       matchRecordedRef.current = false;
       setMatchRewardSummary(null);
       setActiveIvrIncident(null);
@@ -248,8 +335,61 @@ export function KyorugiArena(props: PageProps) {
       setMatchPhase('live');
       setHudTick((t) => t + 1);
     },
-    [createSim, selectedAiId, selectedWeightClassId, roundDurationSec]
+    [createSim, selectedAiId, selectedWeightClassId, roundDurationSec, controlMode]
   );
+
+  const handleDrawAndStartTournament = useCallback(
+    (weightClassId: string) => {
+      soundEngine.unlockAudio();
+      soundEngine.playClapper();
+      const drawn = createOlympicTournament(
+        weightClassId,
+        dojangState.playerName,
+        dojangState.currentBeltId
+      );
+      const started = startTournamentFromWeighIn(drawn);
+      setActiveTournament(started);
+      setSelectedWeightClassId(weightClassId);
+      setActiveTournamentBout(null);
+      setCompletedTournamentResult(null);
+    },
+    [dojangState.playerName, dojangState.currentBeltId, setActiveTournament]
+  );
+
+  const handleFightNextTournamentMatch = useCallback(() => {
+    const tourney = dojangState.activeTournament;
+    if (!tourney || tourney.status !== 'active') return;
+    const match = getActivePlayerMatch(tourney);
+    const opponent = getOpponentForPlayer(tourney);
+    if (!match || !opponent) return;
+
+    const aiTier = mapSeedTierToAiArchetype(opponent.aiTier);
+    setSelectedWeightClassId(tourney.weightClassId);
+    setControlMode('solo-ai');
+    setActiveTournamentBout({
+      tournamentId: tourney.id,
+      matchId: match.matchId,
+      stage: tourney.stage,
+      opponentSeed: opponent,
+    });
+    setCompletedTournamentResult(null);
+    setActiveTab('match');
+    startFreshMatch(
+      aiTier,
+      tourney.weightClassId,
+      roundDurationSec,
+      'solo-ai',
+      true,
+      opponent.signatureMove
+    );
+  }, [dojangState.activeTournament, roundDurationSec, startFreshMatch]);
+
+  const handleResetTournament = useCallback(() => {
+    soundEngine.playUiClick();
+    setActiveTournament(null);
+    setActiveTournamentBout(null);
+    setCompletedTournamentResult(null);
+  }, [setActiveTournament]);
 
   const startDrillSession = useCallback(
     (drill: BeltDrillDefinition) => {
@@ -307,7 +447,9 @@ export function KyorugiArena(props: PageProps) {
           'match',
           selectedAiId,
           selectedWeightClassId,
-          roundDurationSec
+          roundDurationSec,
+          undefined,
+          controlMode
         );
         matchRecordedRef.current = false;
         setMatchRewardSummary(null);
@@ -416,9 +558,10 @@ export function KyorugiArena(props: PageProps) {
     };
   }, [isDemoPlaying, activeTab, activeDrillSequence]);
 
-  // Complete Keyboard Controller (aligned with combatCurriculum.ts hotkeys!)
+  // Complete P1 + Local 2P Keyboard Controller (aligned with combatCurriculum.ts & v5.0 2P bindings!)
   useEffect(() => {
     if (!isArenaVisible) return;
+    const isLocal2P = activeTab === 'match' && controlMode === 'local-2p';
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (
@@ -428,8 +571,140 @@ export function KyorugiArena(props: PageProps) {
         return;
       }
       const key = e.key.toLowerCase();
+      const code = e.code;
       const now = performance.now();
 
+      // Escape always pauses/resumes; P pauses in Solo AI mode (P is P2 Punch in Local 2P)
+      if (
+        (e.key === 'Escape' || (!isLocal2P && key === 'p')) &&
+        !e.repeat &&
+        !activeIvrIncident &&
+        matchPhase === 'live'
+      ) {
+        e.preventDefault();
+        setIsPaused((p) => !p);
+        return;
+      }
+
+      // ---------------- PLAYER 2 (HONG) LOCAL 2P CONTROLS ----------------
+      if (isLocal2P) {
+        // P2 3-Zone Active Blocks (7 / 8 / 9 or Numpad 7 / 8 / 9)
+        if (key === '7' || code === 'Numpad7') {
+          e.preventDefault();
+          ensureBoutActiveIfReady();
+          input2Ref.current.blockZone = 'high';
+          return;
+        }
+        if (key === '8' || code === 'Numpad8') {
+          e.preventDefault();
+          ensureBoutActiveIfReady();
+          input2Ref.current.blockZone = 'mid';
+          return;
+        }
+        if (key === '9' || code === 'Numpad9') {
+          e.preventDefault();
+          ensureBoutActiveIfReady();
+          input2Ref.current.blockZone = 'low';
+          return;
+        }
+
+        // P2 Footwork (Arrow keys, ',' / '.', Enter)
+        if (e.key === 'ArrowLeft' && !e.repeat) {
+          e.preventDefault();
+          ensureBoutActiveIfReady();
+          const isDouble = now - p2TapTimeRef.current.left < 280;
+          p2TapTimeRef.current.left = now;
+          const hongFacing = simRef.current.hong.facing;
+          input2Ref.current.queuedFootwork =
+            hongFacing === -1
+              ? isDouble
+                ? 'forward-slide-2'
+                : 'forward-slide-1'
+              : isDouble
+                ? 'back-slide-2'
+                : 'back-slide-1';
+          input2Ref.current.moveLeft = true;
+          return;
+        }
+        if (e.key === 'ArrowRight' && !e.repeat) {
+          e.preventDefault();
+          ensureBoutActiveIfReady();
+          const isDouble = now - p2TapTimeRef.current.right < 280;
+          p2TapTimeRef.current.right = now;
+          const hongFacing = simRef.current.hong.facing;
+          input2Ref.current.queuedFootwork =
+            hongFacing === 1
+              ? isDouble
+                ? 'forward-slide-2'
+                : 'forward-slide-1'
+              : isDouble
+                ? 'back-slide-2'
+                : 'back-slide-1';
+          input2Ref.current.moveRight = true;
+          return;
+        }
+        if (e.key === 'ArrowUp' && !e.repeat) {
+          e.preventDefault();
+          ensureBoutActiveIfReady();
+          input2Ref.current.queuedFootwork = 'forward-step';
+          return;
+        }
+        if (e.key === 'ArrowDown' && !e.repeat) {
+          e.preventDefault();
+          ensureBoutActiveIfReady();
+          input2Ref.current.queuedFootwork = 'back-step';
+          return;
+        }
+        if (key === ',' && !e.repeat) {
+          e.preventDefault();
+          ensureBoutActiveIfReady();
+          input2Ref.current.queuedFootwork = 'diag-advance';
+          return;
+        }
+        if (key === '.' && !e.repeat) {
+          e.preventDefault();
+          ensureBoutActiveIfReady();
+          input2Ref.current.queuedFootwork = 'diag-retreat';
+          return;
+        }
+        if (
+          e.key === 'Enter' &&
+          !e.repeat &&
+          !(e.target instanceof HTMLButtonElement)
+        ) {
+          e.preventDefault();
+          ensureBoutActiveIfReady();
+          input2Ref.current.queuedFootwork = 'switch-hop';
+          return;
+        }
+
+        // P2 Feint (0 / Numpad0)
+        if ((key === '0' || code === 'Numpad0') && !e.repeat) {
+          e.preventDefault();
+          ensureBoutActiveIfReady();
+          input2Ref.current.queuedFeint = 'knee-feint';
+          return;
+        }
+
+        // P2 Strikes (Numpad1..6 OR P, [, ], ;, ', /)
+        if (!e.repeat) {
+          let p2Attack: CombatAttackId | null = null;
+          if (code === 'Numpad1' || key === 'p') p2Attack = 'punch';
+          else if (code === 'Numpad2' || key === '[') p2Attack = 'cut-kick';
+          else if (code === 'Numpad3' || key === ']') p2Attack = 'dollyeo-chagi';
+          else if (code === 'Numpad4' || key === ';') p2Attack = 'naeryeo-chagi';
+          else if (code === 'Numpad5' || key === "'") p2Attack = 'dwit-chagi';
+          else if (code === 'Numpad6' || key === '/') p2Attack = 'dwi-huryeo-chagi';
+          if (p2Attack) {
+            e.preventDefault();
+            ensureBoutActiveIfReady();
+            input2Ref.current.queuedAttack = p2Attack;
+            return;
+          }
+        }
+      }
+
+      // ---------------- PLAYER 1 (CHUNG) CONTROLS ----------------
       // 3-Zone Active Blocking (1/R = High, 2/F = Mid, 3/V = Low)
       if (key === '1' || key === 'r') {
         e.preventDefault();
@@ -447,8 +722,11 @@ export function KyorugiArena(props: PageProps) {
         return;
       }
 
-      // 9 Footwork Patterns
-      if ((key === 'd' || e.key === 'ArrowRight') && !e.repeat) {
+      // 9 Footwork Patterns (Arrow keys also work for P1 when NOT in local-2p)
+      if (
+        (key === 'd' || (!isLocal2P && e.key === 'ArrowRight')) &&
+        !e.repeat
+      ) {
         e.preventDefault();
         const isDouble = e.shiftKey || now - lastTapTimeRef.current.d < 280;
         lastTapTimeRef.current.d = now;
@@ -456,7 +734,10 @@ export function KyorugiArena(props: PageProps) {
         inputRef.current.moveRight = true;
         return;
       }
-      if ((key === 'a' || e.key === 'ArrowLeft') && !e.repeat) {
+      if (
+        (key === 'a' || (!isLocal2P && e.key === 'ArrowLeft')) &&
+        !e.repeat
+      ) {
         e.preventDefault();
         const isDouble = e.shiftKey || now - lastTapTimeRef.current.a < 280;
         lastTapTimeRef.current.a = now;
@@ -464,17 +745,17 @@ export function KyorugiArena(props: PageProps) {
         inputRef.current.moveLeft = true;
         return;
       }
-      if ((key === 'w' || e.key === 'ArrowUp') && !e.repeat) {
+      if ((key === 'w' || (!isLocal2P && e.key === 'ArrowUp')) && !e.repeat) {
         e.preventDefault();
         triggerFootwork('forward-step');
         return;
       }
-      if ((key === 's' || e.key === 'ArrowDown') && !e.repeat) {
+      if ((key === 's' || (!isLocal2P && e.key === 'ArrowDown')) && !e.repeat) {
         e.preventDefault();
         triggerFootwork('back-step');
         return;
       }
-      if (e.code === 'Space' && !e.repeat) {
+      if (code === 'Space' && !e.repeat) {
         e.preventDefault();
         triggerFootwork('switch-hop');
         return;
@@ -513,17 +794,41 @@ export function KyorugiArena(props: PageProps) {
         triggerAttack(HOTKEY_TO_ATTACK[key]);
         return;
       }
-
-      // Pause
-      if (key === 'p' && !e.repeat && !activeIvrIncident && matchPhase === 'live') {
-        setIsPaused((p) => !p);
-      }
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
-      if (key === 'a' || e.key === 'ArrowLeft') inputRef.current.moveLeft = false;
-      if (key === 'd' || e.key === 'ArrowRight') inputRef.current.moveRight = false;
+      const code = e.code;
+
+      if (isLocal2P) {
+        if (e.key === 'ArrowLeft') input2Ref.current.moveLeft = false;
+        if (e.key === 'ArrowRight') input2Ref.current.moveRight = false;
+        if (
+          (key === '7' || code === 'Numpad7') &&
+          input2Ref.current.blockZone === 'high'
+        ) {
+          input2Ref.current.blockZone = null;
+        }
+        if (
+          (key === '8' || code === 'Numpad8') &&
+          input2Ref.current.blockZone === 'mid'
+        ) {
+          input2Ref.current.blockZone = null;
+        }
+        if (
+          (key === '9' || code === 'Numpad9') &&
+          input2Ref.current.blockZone === 'low'
+        ) {
+          input2Ref.current.blockZone = null;
+        }
+      }
+
+      if (key === 'a' || (!isLocal2P && e.key === 'ArrowLeft')) {
+        inputRef.current.moveLeft = false;
+      }
+      if (key === 'd' || (!isLocal2P && e.key === 'ArrowRight')) {
+        inputRef.current.moveRight = false;
+      }
       if (
         (key === '1' || key === 'r') &&
         inputRef.current.blockZone === 'high'
@@ -545,13 +850,8 @@ export function KyorugiArena(props: PageProps) {
     };
 
     const onBlur = () => {
-      inputRef.current.moveLeft = false;
-      inputRef.current.moveRight = false;
-      inputRef.current.blockZone = null;
-      inputRef.current.dash = false;
-      inputRef.current.queuedAttack = null;
-      inputRef.current.queuedFootwork = null;
-      inputRef.current.queuedFeint = null;
+      inputRef.current = { ...EMPTY_PLAYER_INPUT };
+      input2Ref.current = { ...EMPTY_PLAYER_INPUT };
     };
 
     window.addEventListener('keydown', onKeyDown);
@@ -564,8 +864,11 @@ export function KyorugiArena(props: PageProps) {
     };
   }, [
     isArenaVisible,
+    activeTab,
+    controlMode,
     activeIvrIncident,
     matchPhase,
+    ensureBoutActiveIfReady,
     holdBlock,
     triggerFootwork,
     triggerFeint,
@@ -587,17 +890,39 @@ export function KyorugiArena(props: PageProps) {
       const sim = simRef.current;
       const inPreFightReady = activeTab === 'match' && matchPhase === 'ready';
 
+      const gp = pollGamepadInputs(gamepadMemoryRef.current, {
+        chung: sim.chung.facing,
+        hong: sim.hong.facing,
+      });
+      gamepadMemoryRef.current = gp.nextMemory;
+      if (gp.connectedCount !== gamepadCountRef.current) {
+        gamepadCountRef.current = gp.connectedCount;
+        setGamepadCount(gp.connectedCount);
+      }
+
       if (inPreFightReady) {
         sim.simTime += dt;
         sim.chung.bouncePhase += dt * 7.5;
         sim.hong.bouncePhase += dt * 7.2;
         sim.refereeCallout = null;
+        if (gp.p1?.queuedAttack || gp.p1?.queuedFootwork || gp.p2?.queuedAttack) {
+          ensureBoutActiveIfReady();
+        }
       } else if (!isPaused && !activeIvrIncident) {
-        stepSparringSimulation(sim, inputRef.current, dt, WT_RULES_BRIDGE);
+        const mergedP1 = mergePlayerInputs(inputRef.current, gp.p1);
+        const mergedP2 =
+          sim.controlMode === 'local-2p'
+            ? mergePlayerInputs(input2Ref.current, gp.p2)
+            : null;
+        stepSparringSimulation(sim, mergedP1, dt, WT_RULES_BRIDGE, mergedP2);
         inputRef.current.queuedAttack = null;
         inputRef.current.queuedFootwork = null;
         inputRef.current.queuedFeint = null;
         inputRef.current.dash = false;
+        input2Ref.current.queuedAttack = null;
+        input2Ref.current.queuedFootwork = null;
+        input2Ref.current.queuedFeint = null;
+        input2Ref.current.dash = false;
 
         // Drain synthesized Web Audio cues
         if (sim.pendingAudio.length > 0) {
@@ -784,7 +1109,7 @@ export function KyorugiArena(props: PageProps) {
           }
         }
 
-        // Persist Official Match Result + Full 3D Replay Recording on Match End!
+        // Persist Official Match Result + Full 3D Replay + Olympic Tournament Advancement on Match End!
         if (
           sim.mode === 'match' &&
           sim.matchState.status === 'finished' &&
@@ -793,8 +1118,18 @@ export function KyorugiArena(props: PageProps) {
           matchRecordedRef.current = true;
           const won = sim.matchState.winner === 'chung';
           const aiProf = AI_ARCHETYPES[sim.aiArchetypeId];
-          const oppName = aiProf.name.en;
-          const oppTier = aiProf.rankLabel.en;
+          const oppName =
+            sim.controlMode === 'local-2p'
+              ? 'Player 2 (Local 2P)'
+              : activeTournamentBout
+                ? `${activeTournamentBout.opponentSeed.countryFlag} ${activeTournamentBout.opponentSeed.name}`
+                : aiProf.name.en;
+          const oppTier =
+            sim.controlMode === 'local-2p'
+              ? 'Local 2P'
+              : activeTournamentBout
+                ? `Seed #${activeTournamentBout.opponentSeed.seedNumber}`
+                : aiProf.rankLabel.en;
 
           const outcome = recordKyorugiMatch({
             opponentName: oppName,
@@ -811,6 +1146,54 @@ export function KyorugiArena(props: PageProps) {
           const recording = buildMatchReplayRecording(sim, oppName, oppTier);
           saveMatchReplay(recording);
           setSelectedReplayId(recording.id);
+
+          // Advance 16-Player Olympic Knockout Tournament if this was a seeded bout
+          if (
+            activeTournamentBout &&
+            dojangState.activeTournament &&
+            dojangState.activeTournament.id === activeTournamentBout.tournamentId
+          ) {
+            const roundsStr = sim.matchState.rounds
+              .map((r) => `${r.chung.score}-${r.hong.score}`)
+              .join(', ');
+            const scoreSummary = `${sim.matchState.roundsWon.chung}-${sim.matchState.roundsWon.hong} (${roundsStr})`;
+            const updatedTourney = recordPlayerTournamentMatchResult(
+              dojangState.activeTournament,
+              { playerWon: won, scoreSummary }
+            );
+            setActiveTournament(updatedTourney);
+            setCompletedTournamentResult({
+              stage: activeTournamentBout.stage,
+              opponentSeed: activeTournamentBout.opponentSeed,
+              nextStatus: updatedTourney.status,
+              placement: updatedTourney.placement,
+            });
+
+            const earnedMedal = getMedalFromPlacement(updatedTourney.placement);
+            const rankPts = getRankingPointsForPlacement(updatedTourney.placement);
+            if (earnedMedal) {
+              const wc =
+                OLYMPIC_WEIGHT_CLASSES.find(
+                  (w) => w.id === updatedTourney.weightClassId
+                ) ?? OLYMPIC_WEIGHT_CLASSES[0];
+              awardTournamentMedal({
+                id: `${updatedTourney.id}-${earnedMedal}`,
+                weightClassId: updatedTourney.weightClassId,
+                weightClassLabel: {
+                  zh: wc.labelZh ?? wc.label,
+                  en: wc.label,
+                  ko: wc.labelKo ?? wc.label,
+                },
+                medal: earnedMedal,
+                worldRankingPointsEarned: rankPts,
+                earnedAt: new Date().toISOString(),
+                finalsScore: scoreSummary,
+              });
+              soundEngine.playMedalFanfare();
+            } else if (updatedTourney.status === 'eliminated' && rankPts > 0) {
+              addWorldRankingPoints(rankPts);
+            }
+          }
 
           setMatchRewardSummary({
             xpEarned: outcome.xpEarned,
@@ -858,9 +1241,15 @@ export function KyorugiArena(props: PageProps) {
     drillRepsCompleted,
     drillMistakes,
     locale,
+    ensureBoutActiveIfReady,
+    activeTournamentBout,
+    dojangState.activeTournament,
     recordKyorugiMatch,
     recordDrillResult,
     saveMatchReplay,
+    setActiveTournament,
+    awardTournamentMedal,
+    addWorldRankingPoints,
   ]);
 
   const handleRequestIvr = () => {
@@ -968,7 +1357,7 @@ export function KyorugiArena(props: PageProps) {
           </h1>
         </div>
 
-        {/* 4 Tabs: Match | Belt Drills | 3D Replay & Review | Center Referee Lab */}
+        {/* 5 Tabs: Match | Olympic 16-Bracket | Belt Drills | 3D Replay & Review | Center Referee Lab */}
         <div
           className="inline-flex flex-wrap rounded-xl border border-white/12 bg-[#0D131F] p-1"
           role="tablist"
@@ -977,6 +1366,11 @@ export function KyorugiArena(props: PageProps) {
           {(
             [
               { id: 'match' as const, label: t('kyorugi.tabMatch'), icon: Swords },
+              {
+                id: 'tournament' as const,
+                label: t('kyorugi.tabTournament'),
+                icon: Trophy,
+              },
               { id: 'drills' as const, label: t('kyorugi.tabDrills'), icon: Dumbbell },
               { id: 'replay' as const, label: t('kyorugi.tabReplay'), icon: Film },
               { id: 'referee' as const, label: t('kyorugi.tabReferee'), icon: Gavel },
@@ -991,9 +1385,11 @@ export function KyorugiArena(props: PageProps) {
                 role="tab"
                 aria-selected={active}
                 onClick={() => handleTabChange(tab.id)}
-                className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition sm:px-3.5 ${
+                className={`flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-2 text-xs font-bold transition sm:px-3 ${
                   active
-                    ? 'bg-gradient-to-r from-[#1E6BFF] to-[#3B82F6] text-white shadow-md'
+                    ? tab.id === 'tournament'
+                      ? 'bg-gradient-to-r from-[#F0B93A] to-[#FFD466] text-[#090C12] shadow-md'
+                      : 'bg-gradient-to-r from-[#1E6BFF] to-[#3B82F6] text-white shadow-md'
                     : 'text-[#A9B2C3] hover:bg-white/5 hover:text-white'
                 }`}
               >
@@ -1004,6 +1400,26 @@ export function KyorugiArena(props: PageProps) {
           })}
         </div>
       </div>
+
+      {/* TAB 2 (v5.0): OLYMPIC 16-PLAYER KNOCKOUT TOURNAMENT & MEDAL PODIUM */}
+      {activeTab === 'tournament' && (
+        <TournamentBracketPanel
+          weightClasses={OLYMPIC_WEIGHT_CLASSES}
+          defaultWeightClassId={selectedWeightClassId}
+          playerName={dojangState.playerName}
+          playerBeltLabel={
+            locale === 'zh'
+              ? currentBeltVisual.shortNameZh
+              : currentBeltVisual.shortName
+          }
+          activeTournament={dojangState.activeTournament}
+          olympicMedals={dojangState.olympicMedals}
+          worldRankingPoints={dojangState.worldRankingPoints}
+          onDrawAndStartTournament={handleDrawAndStartTournament}
+          onFightNextMatch={handleFightNextTournamentMatch}
+          onResetTournament={handleResetTournament}
+        />
+      )}
 
       {/* FULL MATCH SETUP / TOURNAMENT LADDER VIEW */}
       {activeTab === 'match' && matchPhase === 'setup' && (
@@ -1019,6 +1435,12 @@ export function KyorugiArena(props: PageProps) {
             soundEngine.playUiClick();
             setSelectedAiId(id);
           }}
+          controlMode={controlMode}
+          onSelectControlMode={(mode) => {
+            soundEngine.playUiClick();
+            setControlMode(mode);
+          }}
+          gamepadCount={gamepadCount}
           roundDurationSec={roundDurationSec}
           onSelectRoundDuration={(sec) => {
             soundEngine.playUiClick();
@@ -1057,6 +1479,17 @@ export function KyorugiArena(props: PageProps) {
             trainingMode={activeTab === 'drills'}
             trainingHits={sim.trainingHits}
             trainingBestPower={sim.trainingBestPower}
+            controlMode={sim.controlMode}
+            adaptiveTelemetry={sim.adaptiveTelemetry}
+            gamepadCount={gamepadCount}
+            tournamentContext={
+              activeTournamentBout
+                ? {
+                    stage: activeTournamentBout.stage,
+                    opponentSeed: activeTournamentBout.opponentSeed,
+                  }
+                : null
+            }
           />
 
           {/* Compact Arena Controls Bar */}
@@ -1085,7 +1518,8 @@ export function KyorugiArena(props: PageProps) {
                         </>
                       ) : (
                         <>
-                          <Pause className="h-3.5 w-3.5 text-[#FFD466]" /> {t('common.pause')} (P)
+                          <Pause className="h-3.5 w-3.5 text-[#FFD466]" /> {t('common.pause')}{' '}
+                          {controlMode === 'local-2p' ? '(Esc)' : '(P)'}
                         </>
                       )}
                     </button>
@@ -1125,22 +1559,57 @@ export function KyorugiArena(props: PageProps) {
                     {locale === 'zh' ? '对手与级别设置' : 'Opponent & Weight'}
                   </button>
 
-                  <div className="hidden items-center gap-1 rounded-lg border border-white/10 bg-[#0A0F1A] p-0.5 xl:flex">
-                    {AI_ARCHETYPE_LIST.map((ai) => (
+                  {!activeTournamentBout && (
+                    <div className="inline-flex items-center gap-0.5 rounded-lg border border-white/10 bg-[#0A0F1A] p-0.5">
                       <button
-                        key={ai.id}
                         type="button"
-                        onClick={() => startFreshMatch(ai.id)}
-                        className={`cursor-pointer rounded-md px-2 py-1 text-[10px] font-bold transition ${
-                          selectedAiId === ai.id
-                            ? 'bg-[#E63946] text-white'
+                        onClick={() =>
+                          startFreshMatch(undefined, undefined, undefined, 'solo-ai')
+                        }
+                        className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[10px] font-bold transition ${
+                          controlMode === 'solo-ai'
+                            ? 'bg-[#1E6BFF] text-white'
                             : 'text-[#A9B2C3] hover:text-white'
                         }`}
                       >
-                        {lt(ai.name).split(' ')[0]}
+                        <Bot className="h-3 w-3" />
+                        <span>{locale === 'zh' ? '单人AI' : 'Solo AI'}</span>
                       </button>
-                    ))}
-                  </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          startFreshMatch(undefined, undefined, undefined, 'local-2p')
+                        }
+                        className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[10px] font-bold transition ${
+                          controlMode === 'local-2p'
+                            ? 'bg-emerald-500 text-white'
+                            : 'text-[#A9B2C3] hover:text-white'
+                        }`}
+                      >
+                        <Users className="h-3 w-3" />
+                        <span>{locale === 'zh' ? '本地2P' : '2P VS'}</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {!activeTournamentBout && controlMode === 'solo-ai' && (
+                    <div className="hidden items-center gap-1 rounded-lg border border-white/10 bg-[#0A0F1A] p-0.5 xl:flex">
+                      {AI_ARCHETYPE_LIST.map((ai) => (
+                        <button
+                          key={ai.id}
+                          type="button"
+                          onClick={() => startFreshMatch(ai.id)}
+                          className={`cursor-pointer rounded-md px-2 py-1 text-[10px] font-bold transition ${
+                            selectedAiId === ai.id
+                              ? 'bg-[#E63946] text-white'
+                              : 'text-[#A9B2C3] hover:text-white'
+                          }`}
+                        >
+                          {lt(ai.name).split(' ')[0]}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </>
               )}
 
@@ -1188,13 +1657,21 @@ export function KyorugiArena(props: PageProps) {
                     <div className="flex items-center gap-2">
                       <KoreanTerm hangul="준비" romanization="Junbi" size="xs" variant="inline" />
                       <span className="text-xs font-bold text-[#FFD466]">
-                        vs {lt(selectedAiProfile.name)}
+                        {controlMode === 'local-2p'
+                          ? `${t('controls.p1Chung')} vs ${t('controls.p2Hong')}`
+                          : activeTournamentBout
+                            ? `vs ${activeTournamentBout.opponentSeed.countryFlag} ${activeTournamentBout.opponentSeed.name}`
+                            : `vs ${lt(selectedAiProfile.name)}`}
                       </span>
                     </div>
                     <div className="text-[11px] text-[#A9B2C3]">
-                      {locale === 'zh'
-                        ? '按下任意步法/攻击键（A/D/W/S/J–O）或点击开战立即进入3D实战'
-                        : 'Press any combat key (A/D/W/S/J–O) or click SI-JAK! to fight'}
+                      {controlMode === 'local-2p'
+                        ? locale === 'zh'
+                          ? 'P1 (WASD/J-O) 对决 P2 (方向键/P[];\'/) · 按任意键或点击 SI-JAK! 开战'
+                          : 'P1 (WASD/J-O) vs P2 (Arrows/P[];\'/) · Press any key or click SI-JAK!'
+                        : locale === 'zh'
+                          ? '按下任意步法/攻击键（A/D/W/S/J–O）或点击开战立即进入3D实战'
+                          : 'Press any combat key (A/D/W/S/J–O) or click SI-JAK! to fight'}
                     </div>
                   </div>
                   <button
@@ -1247,6 +1724,44 @@ export function KyorugiArena(props: PageProps) {
             onTriggerFeint={triggerFeint}
             onHoldBlock={holdBlock}
           />
+
+          {/* Local 2P Keybind Strip (P1 Chung vs P2 Hong + Gamepad API status) */}
+          {activeTab === 'match' && controlMode === 'local-2p' && (
+            <div className="hud-card grid grid-cols-1 gap-2 rounded-xl border border-emerald-400/35 p-3 text-[11px] lg:grid-cols-2">
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#1E6BFF]/35 bg-[#1E6BFF]/10 px-3 py-1.5">
+                <span className="rounded bg-[#1E6BFF] px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                  {t('controls.p1Chung')}
+                </span>
+                <span className="text-[#D4DCEB]">
+                  {locale === 'zh'
+                    ? 'WASD/QE/Space 步法 · 1/2/3 三区格挡 · Z/X/C 假动作 · H-O 腿法'
+                    : locale === 'ko'
+                      ? 'WASD/QE/Space 스텝 · 1/2/3 막기 · Z/X/C 페이크 · H-O 발차기'
+                      : 'WASD/QE/Space Footwork · 1/2/3 Block · Z/X/C Feint · H-O Strikes'}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E63946]/35 bg-[#E63946]/10 px-3 py-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded bg-[#E63946] px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                    {t('controls.p2Hong')}
+                  </span>
+                  <span className="text-[#D4DCEB]">
+                    {locale === 'zh'
+                      ? '方向键/,./Enter 步法 · 7/8/9 三区格挡 · 0 假动作 · P [ ] ; \' / (或小键盘1-6) 腿法'
+                      : locale === 'ko'
+                        ? '방향키/,./Enter 스텝 · 7/8/9 막기 · 0 페이크 · P [ ] ; \' / (넘패드 1-6) 발차기'
+                        : 'Arrows/,./Enter Footwork · 7/8/9 Block · 0 Feint · P [ ] ; \' / (Numpad 1-6) Strikes'}
+                  </span>
+                </div>
+                {gamepadCount > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-bold text-sky-200">
+                    <Gamepad2 className="h-3 w-3" />
+                    {t('controls.gamepadConnected', { count: gamepadCount })}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Tab 2: Belt Fundamental Drills Panel OR Tab 1: Live Competition Log */}
           {activeTab === 'drills' ? (
@@ -1308,10 +1823,14 @@ export function KyorugiArena(props: PageProps) {
             playerName={dojangState.playerName}
             aiProfile={selectedAiProfile}
             weightClass={selectedWeightClass}
+            controlMode={sim.controlMode}
+            tournamentContext={completedTournamentResult}
             rewardSummary={matchRewardSummary}
             onRematch={() => startFreshMatch()}
             onBackToSetup={() => {
               soundEngine.playUiClick();
+              setActiveTournamentBout(null);
+              setCompletedTournamentResult(null);
               setMatchPhase('setup');
             }}
             onReviewReplay={() => {
@@ -1322,8 +1841,18 @@ export function KyorugiArena(props: PageProps) {
               setActiveTab('replay');
             }}
             onNextOpponent={
-              nextAiProfile
+              !activeTournamentBout && nextAiProfile
                 ? () => startFreshMatch(nextAiProfile.id)
+                : undefined
+            }
+            onReturnToTournament={
+              completedTournamentResult
+                ? () => {
+                    soundEngine.playUiClick();
+                    setActiveTournamentBout(null);
+                    setCompletedTournamentResult(null);
+                    setActiveTab('tournament');
+                  }
                 : undefined
             }
           />

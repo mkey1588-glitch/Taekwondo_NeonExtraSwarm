@@ -1,7 +1,9 @@
 import type {
+  AdaptiveHabitTelemetry,
   BlockZone,
   CombatAttackId,
   CombatMoveId,
+  ControlMode,
   Corner,
   FeintId,
   FootworkId,
@@ -186,18 +188,274 @@ export function evaluateFootworkImpulse(
   return { displacementRatio: 1.0, subBeat: 0, isAirborne: false };
 }
 
+export const EMPTY_PLAYER_INPUT: PlayerInputState = {
+  moveLeft: false,
+  moveRight: false,
+  moveUp: false,
+  moveDown: false,
+  blockZone: null,
+  dash: false,
+  queuedAttack: null,
+  queuedFootwork: null,
+  queuedFeint: null,
+};
+
+export function createInitialAdaptiveTelemetry(): AdaptiveHabitTelemetry {
+  return {
+    zoneCounts: { high: 0, mid: 0, low: 0 },
+    repeatedAttackId: null,
+    adaptationLevel: 0,
+    aiGuardBias: { high: 0.33, mid: 0.34, low: 0.33 },
+    isAdapted: false,
+    brokenByFeint: false,
+  };
+}
+
+function buildAdaptiveCounterHint(
+  dominantZone: BlockZone,
+  repeatedAttackId: CombatAttackId | null
+): LocalizedText {
+  const repeatedLabel = repeatedAttackId
+    ? COMBAT_ATTACKS[repeatedAttackId].shortName
+    : null;
+  if (dominantZone === 'high') {
+    return {
+      zh: repeatedLabel
+        ? `AI 已识破上段「${repeatedLabel.zh}」！立即用晃肩假动作(C)、斜切步(E/Q)或中/下段踢击(K/L/I)破防！`
+        : 'AI 已锁定你的上段进攻！立即用晃肩假动作(C)、斜角切线(E/Q)或中/下段攻击(K/L/I)破防！',
+      en: repeatedLabel
+        ? `AI read your High "${repeatedLabel.en}"! Break it with Shoulder Feint (C), Diagonal Flank (E/Q), or Mid/Low kicks (K/L/I)!`
+        : 'AI locked onto your High attacks! Mix Shoulder Feint (C), Diagonal Flank (E/Q), or Body/Low strikes (K/L/I)!',
+      ko: repeatedLabel
+        ? `AI가 상단 "${repeatedLabel.ko}" 패턴을 읽었습니다! 어깨 페이크(C), 사선 스텝(E/Q), 중단·하단(K/L/I)으로 돌파하세요!`
+        : 'AI가 상단 공격을 예측 중입니다! 어깨 페이크(C), 사선 스텝(E/Q), 중단·하단(K/L/I)으로 흔드세요!',
+    };
+  }
+  if (dominantZone === 'low') {
+    return {
+      zh: repeatedLabel
+        ? `AI 已预判下段「${repeatedLabel.zh}」！用提膝假动作(X)、斜上步(E)或上/中段横踢(L/U/O)变线破局！`
+        : 'AI 已锁定下段截踢！用假动作(X/C)、斜上步(E)或转踢中/上段(L/U/O)撕开防线！',
+      en: repeatedLabel
+        ? `AI read your Low "${repeatedLabel.en}"! Break it with Knee Feint (X), Diagonal Angle-In (E), or Mid/Head kicks (L/U/O)!`
+        : 'AI locked onto your Low kicks! Break it with Feints (X/C), Diagonal Cut (E), or Mid/Head kicks (L/U/O)!',
+      ko: repeatedLabel
+        ? `AI가 하단 "${repeatedLabel.ko}" 패턴을 읽었습니다! 무릎 페이크(X), 사선 스텝(E), 중단·상단(L/U/O)으로 전환하세요!`
+        : 'AI가 하단 커트킥을 읽고 있습니다! 페이크(X/C), 사선 스텝(E), 중단·상단(L/U/O)으로 전환하세요!',
+    };
+  }
+  return {
+    zh: repeatedLabel
+      ? `AI 已识破中段「${repeatedLabel.zh}」！立即用提膝假动作(X)、斜角切线(E/Q)或转踢上段头部(U/O)破防！`
+      : 'AI 已预判你的中段套路！立即用提膝假动作(X)、斜角切线(E/Q)或高段头踢(U/O)破防！',
+    en: repeatedLabel
+      ? `AI read your Mid "${repeatedLabel.en}"! Break it with Knee Feint (X), Diagonal Flank (E/Q), or Head Kick (U/O)!`
+      : 'AI read your Mid-zone pattern! Break it with Knee Feint (X), Diagonal Flank (E/Q), or Head Kick (U/O)!',
+    ko: repeatedLabel
+      ? `AI가 중단 "${repeatedLabel.ko}" 패턴을 간파했습니다! 무릎 페이크(X), 사선 스텝(E/Q) 또는 상단 발차기(U/O)로 돌파하세요!`
+      : 'AI가 중단 패턴을 간파했습니다! 무릎 페이크(X), 사선 스텝(E/Q) 또는 상단 공격(U/O)으로 돌파하세요!',
+  };
+}
+
+function getDominantZoneFromBias(bias: {
+  high: number;
+  mid: number;
+  low: number;
+}): BlockZone {
+  if (bias.high >= bias.mid && bias.high >= bias.low) return 'high';
+  if (bias.low >= bias.mid && bias.low >= bias.high) return 'low';
+  return 'mid';
+}
+
+function updateAdaptiveHabitOnAttack(
+  state: SparringSimulationState,
+  attackId: CombatAttackId
+): void {
+  if (state.controlMode !== 'solo-ai' || state.mode !== 'match') return;
+
+  const spec = COMBAT_ATTACKS[attackId];
+  const zone = spec.blockZoneRequired;
+
+  // Switching away from an adapted target height breaks AI's read!
+  if (state.adaptiveTelemetry.isAdapted) {
+    const prevDom = getDominantZoneFromBias(state.adaptiveTelemetry.aiGuardBias);
+    if (zone !== prevDom) {
+      const nextLevel = Number(
+        (state.adaptiveTelemetry.adaptationLevel * 0.3).toFixed(2)
+      );
+      state.chungAttackHistory = [{ zone, attackId }];
+      state.adaptiveBreakBonusTimer = 2.2;
+      state.adaptiveTelemetry = {
+        zoneCounts: {
+          high: zone === 'high' ? 1 : 0,
+          mid: zone === 'mid' ? 1 : 0,
+          low: zone === 'low' ? 1 : 0,
+        },
+        repeatedAttackId: null,
+        adaptationLevel: nextLevel,
+        aiGuardBias: { high: 0.33, mid: 0.34, low: 0.33 },
+        isAdapted: false,
+        brokenByFeint: true,
+        counterHint: {
+          zh: '高低变线成功破读！AI 格挡预判失效，享受迎击加成！',
+          en: 'Level-change broke AI adaptation! Timing Counter bonus active!',
+          ko: '상하단 전환으로 AI 예측 돌파! 타이밍 카운터 보너스 활성!',
+        },
+      };
+      return;
+    }
+  }
+
+  state.chungAttackHistory = [
+    ...state.chungAttackHistory,
+    { zone, attackId },
+  ].slice(-8);
+
+  const zoneCounts = { high: 0, mid: 0, low: 0 };
+  const attackCounts: Partial<Record<CombatAttackId, number>> = {};
+  for (const entry of state.chungAttackHistory) {
+    zoneCounts[entry.zone] += 1;
+    attackCounts[entry.attackId] = (attackCounts[entry.attackId] ?? 0) + 1;
+  }
+
+  // Rolling last 5 attacks drive immediate zone adaptation
+  const recent5 = state.chungAttackHistory.slice(-5);
+  const recentZoneCounts = { high: 0, mid: 0, low: 0 };
+  for (const entry of recent5) {
+    recentZoneCounts[entry.zone] += 1;
+  }
+
+  let dominantZone: BlockZone = 'mid';
+  let maxRecentZoneCount = recentZoneCounts.mid;
+  if (recentZoneCounts.high > maxRecentZoneCount) {
+    dominantZone = 'high';
+    maxRecentZoneCount = recentZoneCounts.high;
+  }
+  if (recentZoneCounts.low > maxRecentZoneCount) {
+    dominantZone = 'low';
+    maxRecentZoneCount = recentZoneCounts.low;
+  }
+
+  let repeatedAttackId: CombatAttackId | null = null;
+  let maxAttackCount = 0;
+  for (const [id, count] of Object.entries(attackCounts)) {
+    if (count && count > maxAttackCount) {
+      maxAttackCount = count;
+      if (count >= 3) {
+        repeatedAttackId = id as CombatAttackId;
+      }
+    }
+  }
+
+  let zoneAdapt = 0.1;
+  if (maxRecentZoneCount >= 5) zoneAdapt = 0.98;
+  else if (maxRecentZoneCount === 4) zoneAdapt = 0.84;
+  else if (maxRecentZoneCount === 3) zoneAdapt = 0.64;
+  else if (maxRecentZoneCount === 2) zoneAdapt = 0.32;
+
+  const attackAdapt =
+    maxAttackCount >= 3 ? Math.min(1, 0.72 + (maxAttackCount - 3) * 0.14) : 0;
+  const adaptationLevel = Number(
+    Math.min(1, Math.max(zoneAdapt, attackAdapt)).toFixed(2)
+  );
+  const isAdapted = adaptationLevel >= 0.55;
+
+  const domBias =
+    adaptationLevel >= 0.35
+      ? Number(Math.min(0.84, 0.34 + adaptationLevel * 0.48).toFixed(2))
+      : 0.34;
+  const otherBias = Number(((1 - domBias) * 0.5).toFixed(2));
+  const aiGuardBias = {
+    high: dominantZone === 'high' ? domBias : otherBias,
+    mid: dominantZone === 'mid' ? domBias : otherBias,
+    low: dominantZone === 'low' ? domBias : otherBias,
+  };
+
+  state.adaptiveTelemetry = {
+    zoneCounts,
+    repeatedAttackId,
+    adaptationLevel,
+    aiGuardBias,
+    isAdapted,
+    brokenByFeint: false,
+    counterHint:
+      adaptationLevel >= 0.35
+        ? buildAdaptiveCounterHint(dominantZone, repeatedAttackId)
+        : undefined,
+  };
+}
+
+function breakAdaptiveHabit(
+  state: SparringSimulationState,
+  reason: 'feint' | 'diagonal'
+): void {
+  if (state.controlMode !== 'solo-ai' || state.mode !== 'match') return;
+  if (
+    state.adaptiveTelemetry.adaptationLevel < 0.25 &&
+    !state.adaptiveTelemetry.isAdapted
+  ) {
+    return;
+  }
+
+  const wasAdapted = state.adaptiveTelemetry.isAdapted;
+  const nextLevel = Number(
+    (state.adaptiveTelemetry.adaptationLevel * 0.2).toFixed(2)
+  );
+  state.chungAttackHistory = [];
+  state.adaptiveBreakBonusTimer = 2.6;
+  state.adaptiveTelemetry = {
+    zoneCounts: { high: 0, mid: 0, low: 0 },
+    repeatedAttackId: null,
+    adaptationLevel: nextLevel,
+    aiGuardBias: { high: 0.33, mid: 0.34, low: 0.33 },
+    isAdapted: false,
+    brokenByFeint: true,
+    counterHint:
+      reason === 'feint'
+        ? {
+            zh: '假动作成功破除 AI 预判！立即接腿享额外迎击爆发加成！',
+            en: 'Feint shattered AI habit-read! Follow-up strike gains Timing Counter boost!',
+            ko: '페이크로 AI 예측을 깨뜨렸습니다! 후속 공격에 타이밍 카운터 보너스!',
+          }
+        : {
+            zh: '斜角切线成功绕开 AI 预判防线！立即抢攻享受迎击加成！',
+            en: 'Diagonal flank broke AI guard read! Strike now for Timing Counter boost!',
+            ko: '사선 각도 전환으로 AI 가드 예측 돌파! 지금 반격 보너스 활성!',
+          },
+  };
+
+  if (wasAdapted) {
+    pushVfx(state, {
+      kind: 'popup',
+      x: state.chung.x,
+      z: state.chung.z,
+      yOffset: 1.92,
+      age: 0,
+      maxAge: 0.9,
+      color: '#38BDF8',
+      text: 'READ BROKEN!',
+      subtext: reason === 'feint' ? 'FEINT COUNTER+' : 'ANGLE FLANK+',
+    });
+  }
+}
+
 export interface SparringSimulationState {
   simTime: number;
   mode: 'match' | 'training';
+  controlMode: ControlMode;
   trainingPartnerMode: TrainingPartnerMode;
   drillIncomingSequence?: CombatAttackId[];
   aiArchetypeId: AiArchetypeId;
+  opponentSignatureMove?: CombatAttackId;
   weightClassId: string;
   pssThresholds: { body: number; head: number };
   matchState: MatchState;
   chung: FighterState;
   hong: FighterState;
   aiMemory: AiBrainMemory;
+  chungAttackHistory: Array<{ zone: BlockZone; attackId: CombatAttackId }>;
+  adaptiveTelemetry: AdaptiveHabitTelemetry;
+  adaptiveBreakBonusTimer: number;
   vfx: CombatVfx[];
   nextId: number;
   hitStopTimer: number;
@@ -277,7 +535,9 @@ export function createInitialFighter(
 
 export function createSparringSimulation(params: {
   mode: 'match' | 'training';
+  controlMode?: ControlMode;
   aiArchetypeId: AiArchetypeId;
+  opponentSignatureMove?: CombatAttackId;
   weightClassId: string;
   roundDurationSec: number;
   pssThresholds: { body: number; head: number };
@@ -290,7 +550,9 @@ export function createSparringSimulation(params: {
 }): SparringSimulationState {
   const {
     mode,
+    controlMode = 'solo-ai',
     aiArchetypeId,
+    opponentSignatureMove,
     weightClassId,
     roundDurationSec,
     pssThresholds,
@@ -309,9 +571,11 @@ export function createSparringSimulation(params: {
   return {
     simTime: 0,
     mode,
+    controlMode,
     trainingPartnerMode,
     drillIncomingSequence,
     aiArchetypeId,
+    opponentSignatureMove,
     weightClassId,
     pssThresholds,
     matchState,
@@ -321,8 +585,16 @@ export function createSparringSimulation(params: {
       playerBeltStripeColor,
       playerDanBars
     ),
-    hong: createInitialFighter('hong', aiProfile.beltColor, undefined, aiProfile.difficultyStars),
+    hong: createInitialFighter(
+      'hong',
+      controlMode === 'local-2p' ? '#18181B' : aiProfile.beltColor,
+      undefined,
+      controlMode === 'local-2p' ? 2 : aiProfile.difficultyStars
+    ),
     aiMemory: createAiMemory(),
+    chungAttackHistory: [],
+    adaptiveTelemetry: createInitialAdaptiveTelemetry(),
+    adaptiveBreakBonusTimer: 0,
     vfx: [],
     nextId: 1,
     hitStopTimer: 0,
@@ -543,10 +815,12 @@ export function stepSparringSimulation(
   state: SparringSimulationState,
   playerInput: PlayerInputState,
   rawDt: number,
-  rules: KyorugiRulesBridge
+  rules: KyorugiRulesBridge,
+  player2Input?: PlayerInputState | null
 ): void {
   const dt = Math.min(0.05, Math.max(0.001, rawDt));
   state.simTime += dt;
+  state.adaptiveBreakBonusTimer = Math.max(0, state.adaptiveBreakBonusTimer - dt);
 
   state.screenShake = Math.max(0, state.screenShake - dt * 4.5);
   if (state.refereeCallout) {
@@ -598,25 +872,32 @@ export function stepSparringSimulation(
   }
 
   const aiProfile = AI_ARCHETYPES[state.aiArchetypeId];
-  const aiInput = computeAiInput({
-    ai: state.hong,
-    opponent: state.chung,
-    profile: aiProfile,
-    memory: state.aiMemory,
-    dt,
-    boundaryRadius: OCTAGON_BOUNDARY_RADIUS,
-    trainingMode: state.mode === 'training' ? state.trainingPartnerMode : undefined,
-    drillIncomingSequence: state.drillIncomingSequence,
-  });
+  const isLocal2P = state.mode === 'match' && state.controlMode === 'local-2p';
+  const hongInput = isLocal2P
+    ? (player2Input ?? EMPTY_PLAYER_INPUT)
+    : computeAiInput({
+        ai: state.hong,
+        opponent: state.chung,
+        profile: aiProfile,
+        memory: state.aiMemory,
+        dt,
+        boundaryRadius: OCTAGON_BOUNDARY_RADIUS,
+        trainingMode:
+          state.mode === 'training' ? state.trainingPartnerMode : undefined,
+        drillIncomingSequence: state.drillIncomingSequence,
+        adaptiveTelemetry:
+          state.mode === 'match' ? state.adaptiveTelemetry : undefined,
+        signatureMove: state.opponentSignatureMove,
+      });
 
   updateFighter(state, state.chung, state.hong, playerInput, dt, 1.0);
   updateFighter(
     state,
     state.hong,
     state.chung,
-    aiInput,
+    hongInput,
     dt,
-    aiProfile.speedMultiplier
+    isLocal2P ? 1.0 : aiProfile.speedMultiplier
   );
 
   resolveSpacingAndClinch(state, dt);
@@ -864,6 +1145,9 @@ function startFootwork(
   }
 
   if (fighter.corner === 'chung') {
+    if (fwId === 'diag-advance' || fwId === 'diag-retreat') {
+      breakAdaptiveHabit(state, 'diagonal');
+    }
     const newDist = Math.hypot(opponent.x - targetX, opponent.z - targetZ);
     state.lastChungMoveEvent = {
       id: state.nextId++,
@@ -916,6 +1200,7 @@ function startFeint(
   });
 
   if (fighter.corner === 'chung') {
+    breakAdaptiveHabit(state, 'feint');
     state.lastChungMoveEvent = {
       id: state.nextId++,
       moveId: feintId,
@@ -984,6 +1269,7 @@ function startAttack(
   };
 
   if (fighter.corner === 'chung') {
+    updateAdaptiveHabitOnAttack(state, attackId);
     state.lastChungMoveEvent = {
       id: state.nextId++,
       moveId: attackId,
@@ -1400,13 +1686,19 @@ function evaluateStrikeHit(
     defender.activeBlockZone !== null &&
     state.simTime - defender.blockStartedAt <= JUST_BLOCK_WINDOW_SEC;
 
+  const hasAdaptiveBreakBonus =
+    attacker.corner === 'chung' && state.adaptiveBreakBonusTimer > 0;
+  if (hasAdaptiveBreakBonus) {
+    state.adaptiveBreakBonusTimer = 0;
+  }
+
   const { power, sweetSpotRatio, blocked, justBlocked, wrongZoneBlock } =
     computePssStrikePower({
       spec,
       distance: dist,
       closingSpeed,
-      isCounter: act.isCounter,
-      fromFeintBait: act.fromFeintBait,
+      isCounter: act.isCounter || hasAdaptiveBreakBonus,
+      fromFeintBait: act.fromFeintBait || hasAdaptiveBreakBonus,
       fromJustBlock: act.fromJustBlock,
       comboIndex: act.comboIndex,
       attackerStamina: attacker.stamina,

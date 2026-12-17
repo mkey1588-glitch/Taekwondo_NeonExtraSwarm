@@ -707,6 +707,81 @@ class SoundEngine {
     });
   }
 
+  /** v5.0 Warm uplifting Olympic Medal Podium Fanfare */
+  public playMedalFanfare(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Ceremonial stadium Buk cadence
+    this.playBukDrum(1.0);
+    setTimeout(() => this.playBukDrum(0.85), 240);
+    setTimeout(() => this.playBukDrum(1.15), 520);
+
+    // Warm Olympic brass & crystalline bell triumphant triad fanfare (G4-C5-E5-G5-C6)
+    const phrases = [
+      { freq: 392.0, offset: 0.05, dur: 0.24 },
+      { freq: 523.25, offset: 0.22, dur: 0.26 },
+      { freq: 659.25, offset: 0.4, dur: 0.26 },
+      { freq: 783.99, offset: 0.58, dur: 0.4 },
+      { freq: 659.25, offset: 0.86, dur: 0.22 },
+      { freq: 1046.5, offset: 1.04, dur: 1.15 },
+    ];
+
+    phrases.forEach(({ freq, offset, dur }, idx) => {
+      const t = now + offset;
+      const brass = ctx.createOscillator();
+      const bell = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      brass.type = 'sawtooth';
+      bell.type = 'sine';
+      brass.frequency.setValueAtTime(freq, t);
+      bell.frequency.setValueAtTime(freq * 2, t);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(idx === phrases.length - 1 ? 2600 : 1900, t);
+
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(
+        this.gainScale(idx === phrases.length - 1 ? 0.28 : 0.2),
+        t + 0.025
+      );
+      gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+
+      const bellGain = ctx.createGain();
+      bellGain.gain.setValueAtTime(0.32, t);
+
+      brass.connect(filter);
+      filter.connect(gain);
+      bell.connect(bellGain);
+      bellGain.connect(gain);
+      gain.connect(ctx.destination);
+
+      brass.start(t);
+      bell.start(t);
+      brass.stop(t + dur + 0.05);
+      bell.stop(t + dur + 0.05);
+    });
+
+    // Final rich C-major podium shimmer chord
+    [523.25, 659.25, 783.99].forEach((freq) => {
+      const t = now + 1.04;
+      const pad = ctx.createOscillator();
+      const pGain = ctx.createGain();
+      pad.type = 'triangle';
+      pad.frequency.setValueAtTime(freq, t);
+      pGain.gain.setValueAtTime(0.001, t);
+      pGain.gain.linearRampToValueAtTime(this.gainScale(0.11), t + 0.06);
+      pGain.gain.exponentialRampToValueAtTime(0.001, t + 1.1);
+      pad.connect(pGain);
+      pGain.connect(ctx.destination);
+      pad.start(t);
+      pad.stop(t + 1.15);
+    });
+  }
+
   /** Ceremonial Korean Pentatonic Belt Promotion Fanfare */
   public playPromotionFanfare(): void {
     const ctx = this.getContext();

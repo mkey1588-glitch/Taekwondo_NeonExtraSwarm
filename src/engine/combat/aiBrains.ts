@@ -1,4 +1,5 @@
 import type {
+  AdaptiveHabitTelemetry,
   AiArchetypeId,
   AiArchetypeProfile,
   BlockZone,
@@ -172,6 +173,8 @@ export function computeAiInput(params: {
   boundaryRadius: number;
   trainingMode?: TrainingPartnerMode;
   drillIncomingSequence?: CombatAttackId[];
+  adaptiveTelemetry?: AdaptiveHabitTelemetry;
+  signatureMove?: CombatAttackId;
 }): PlayerInputState {
   const {
     ai,
@@ -182,6 +185,8 @@ export function computeAiInput(params: {
     boundaryRadius,
     trainingMode,
     drillIncomingSequence,
+    adaptiveTelemetry,
+    signatureMove,
   } = params;
 
   const input: PlayerInputState = {
@@ -298,11 +303,47 @@ export function computeAiInput(params: {
   const playerRecovering =
     opponent.action !== null && opponent.action.phase === 'recovery';
 
-  // React to player's Feint Bait! (Makes feints genuinely rewarding in combat!)
+  // React to player's Feint Bait! (Makes feints genuinely rewarding & breaks AI habit-read!)
   if (opponent.feint && dist < 2.2 && memory.decisionTimer <= 0.08 && Math.random() < 0.62) {
     // Knee feint baits AI to block Mid/Low (leaving Head open!), Shoulder feint baits High/Back-slide!
     memory.blockZone = opponent.feint.id === 'knee-feint' ? 'mid' : 'low';
     memory.blockHoldTimer = 0.38;
+  }
+
+  // Adaptive Counter AI: Immediately explode with a counter-strike right after landing a Just Block!
+  const isAdapted = Boolean(adaptiveTelemetry?.isAdapted);
+  const adaptLevel = adaptiveTelemetry?.adaptationLevel ?? 0;
+  if (
+    ai.justBlockCounterTimer > 0.2 &&
+    dist < 1.95 &&
+    ai.stamina >= 18 &&
+    !ai.action &&
+    (isAdapted || Math.random() < 0.45 + profile.reactionSkill * 0.4)
+  ) {
+    input.queuedAttack = chooseAttack(dist, ai, opponent, profile, true, signatureMove);
+    memory.blockHoldTimer = 0;
+    memory.attackCooldown = 0.42;
+    return input;
+  }
+
+  // Fast Adaptive Just-Block interrupt: when Chung spams the adapted zone, react inside the Just-Block window!
+  if (
+    isAdapted &&
+    adaptiveTelemetry &&
+    playerAttacking &&
+    opponent.action &&
+    opponent.action.phase === 'windup' &&
+    dist < 2.1 &&
+    memory.blockHoldTimer <= 0
+  ) {
+    const incomingZone = COMBAT_ATTACKS[opponent.action.attackId].blockZoneRequired;
+    const zoneBias = adaptiveTelemetry.aiGuardBias[incomingZone] ?? 0.33;
+    const justBlockChance = Math.min(0.92, zoneBias * (0.65 + adaptLevel * 0.35));
+    if (zoneBias >= 0.5 && Math.random() < justBlockChance) {
+      memory.blockZone = incomingZone;
+      memory.blockHoldTimer = 0.36;
+      input.blockZone = incomingZone;
+    }
   }
 
   if (memory.decisionTimer <= 0) {
@@ -311,23 +352,37 @@ export function computeAiInput(params: {
     // 1. Defensive 3-zone read or Counter against incoming player attack
     if (playerAttacking && opponent.action && dist < 2.08) {
       const incomingSpec = COMBAT_ATTACKS[opponent.action.attackId];
+      const zoneBias = adaptiveTelemetry?.aiGuardBias[incomingSpec.blockZoneRequired] ?? 0.33;
+      const effectiveGuardRate = Math.min(
+        0.95,
+        profile.guardRate + (isAdapted ? 0.28 * adaptLevel : 0)
+      );
       const roll = Math.random();
       if (
         memory.attackCooldown <= 0 &&
         ai.stamina > 34 &&
         dist < 1.68 &&
-        roll < profile.turningKickRate * 0.52
+        roll < profile.turningKickRate * (isAdapted ? 0.68 : 0.52)
       ) {
         input.queuedAttack =
           Math.random() < 0.4 && profile.id === 'olympian'
             ? 'dwi-huryeo-chagi'
             : 'dwit-chagi';
         memory.attackCooldown = 0.56 + (1 - profile.reactionSkill) * 0.48;
-      } else if (roll < profile.guardRate) {
-        // Higher-tier AI reads the exact block zone more reliably; novices sometimes misread zone!
-        const readsCorrectZone = Math.random() < 0.45 + profile.reactionSkill * 0.48;
+      } else if (roll < effectiveGuardRate) {
+        // Higher-tier & adapted AI reads the exact block zone far more reliably!
+        const readAccuracy = Math.min(
+          0.96,
+          0.45 + profile.reactionSkill * 0.48 + (isAdapted ? zoneBias * 0.35 : 0)
+        );
+        const readsCorrectZone = Math.random() < readAccuracy;
         if (readsCorrectZone) {
           memory.blockZone = incomingSpec.blockZoneRequired;
+        } else if (adaptiveTelemetry) {
+          // Biased guess toward the dominant zone Chung has been repeating
+          const { high, mid, low } = adaptiveTelemetry.aiGuardBias;
+          const r = Math.random();
+          memory.blockZone = r < high ? 'high' : r < high + mid ? 'mid' : low > 0 ? 'low' : 'mid';
         } else {
           const zones: BlockZone[] = ['high', 'mid', 'low'];
           memory.blockZone = zones[Math.floor(Math.random() * zones.length)];
@@ -336,7 +391,7 @@ export function computeAiInput(params: {
       } else if (
         memory.footworkCooldown <= 0 &&
         !nearEdge &&
-        roll < profile.guardRate + profile.footworkRate * 0.45
+        roll < effectiveGuardRate + profile.footworkRate * 0.45
       ) {
         input.queuedFootwork = Math.random() < 0.55 ? 'back-slide-1' : 'diag-retreat';
         memory.footworkCooldown = 0.75;
@@ -344,8 +399,8 @@ export function computeAiInput(params: {
     }
     // 2. Punish opponent whiff recovery!
     else if (playerRecovering && dist < 1.8 && memory.attackCooldown <= 0 && ai.stamina > 20) {
-      if (Math.random() < profile.reactionSkill) {
-        input.queuedAttack = chooseAttack(dist, ai, opponent, profile, true);
+      if (Math.random() < Math.min(0.96, profile.reactionSkill + (isAdapted ? 0.16 : 0))) {
+        input.queuedAttack = chooseAttack(dist, ai, opponent, profile, true, signatureMove);
         memory.attackCooldown = 0.42 + (1 - profile.reactionSkill) * 0.52;
       }
     }
@@ -381,7 +436,7 @@ export function computeAiInput(params: {
           (trainingMode === 'spar' ? 0.52 : 1);
 
         if (dist <= 1.9 && Math.random() < attackChance) {
-          input.queuedAttack = chooseAttack(dist, ai, opponent, profile, false);
+          input.queuedAttack = chooseAttack(dist, ai, opponent, profile, false, signatureMove);
           memory.attackCooldown =
             (trainingMode === 'spar' ? 1.1 : 0.48) + (1 - profile.reactionSkill) * 0.62;
         }
@@ -445,8 +500,18 @@ function chooseAttack(
   ai: FighterState,
   opponent: FighterState,
   profile: AiArchetypeProfile,
-  isPunish: boolean
+  isPunish: boolean,
+  signatureMove?: CombatAttackId
 ): CombatAttackId {
+  if (
+    signatureMove &&
+    ai.stamina >= COMBAT_ATTACKS[signatureMove].staminaCost &&
+    dist <= COMBAT_ATTACKS[signatureMove].range + 0.08 &&
+    Math.random() < (isPunish ? 0.42 : 0.28)
+  ) {
+    return signatureMove;
+  }
+
   if (dist < 1.05) {
     if (ai.stamina > 24 && isPunish && Math.random() < 0.35) return 'ap-chagi';
     return 'punch';
@@ -482,6 +547,11 @@ function chooseAttack(
       weight: isPunish ? 24 * profile.turningKickRate : 8 * profile.turningKickRate,
     },
   ];
+
+  if (signatureMove) {
+    const sigEntry = candidates.find((c) => c.id === signatureMove);
+    if (sigEntry) sigEntry.weight += 24;
+  }
 
   const affordable = candidates.filter(
     (c) => ai.stamina >= COMBAT_ATTACKS[c.id].staminaCost

@@ -22,6 +22,11 @@ import {
   analyzeMatchReplay,
   createShowcaseOlympicReplay,
 } from '../replayAnalyzer';
+import {
+  mapGamepadSnapshotToInput,
+  mergePlayerInputs,
+  type GamepadSnapshot,
+} from '../gamepadInput';
 import type { PlayerInputState } from '../combatTypes';
 
 const NEUTRAL_INPUT: PlayerInputState = {
@@ -366,5 +371,174 @@ describe('Olympic Kyorugi v2.0 3D Combat Engine', () => {
 
     chungRig.dispose();
     hongRig.dispose();
+  });
+
+  it('v5.0 Adaptive Habit-Reading AI detects repeated mid-zone attacks and breaks cleanly on Feint / Diagonal Flank', () => {
+    const sim = createSparringSimulation({
+      mode: 'match',
+      controlMode: 'solo-ai',
+      aiArchetypeId: 'tactician',
+      weightClassId: 'm-68',
+      roundDurationSec: 60,
+      pssThresholds: { body: 58, head: 42 },
+      playerBeltColor: '#111622',
+      rules: WT_RULES_BRIDGE,
+    });
+    sim.kalYeoFreezeTimer = 0;
+
+    // Repeatedly throw mid-zone Dollyeo-chagi 4 times from safe spacing
+    for (let rep = 0; rep < 4; rep++) {
+      sim.chung.x = -2.2;
+      sim.hong.x = 2.2;
+      sim.chung.stamina = 100;
+      sim.chung.action = null;
+      sim.chung.footwork = null;
+      sim.chung.feint = null;
+      sim.chung.hitstun = 0;
+      stepSparringSimulation(
+        sim,
+        { ...NEUTRAL_INPUT, queuedAttack: 'dollyeo-chagi' },
+        0.016,
+        WT_RULES_BRIDGE
+      );
+    }
+
+    expect(sim.adaptiveTelemetry.adaptationLevel).toBeGreaterThan(0.5);
+    expect(sim.adaptiveTelemetry.isAdapted).toBe(true);
+    expect(sim.adaptiveTelemetry.repeatedAttackId).toBe('dollyeo-chagi');
+    expect(sim.adaptiveTelemetry.aiGuardBias.mid).toBeGreaterThan(0.55);
+    expect(sim.adaptiveTelemetry.counterHint?.zh).toBeTruthy();
+    expect(sim.adaptiveTelemetry.counterHint?.en).toBeTruthy();
+    expect(sim.adaptiveTelemetry.counterHint?.ko).toBeTruthy();
+
+    // Break AI's adaptation with a Knee Feint!
+    sim.chung.action = null;
+    sim.chung.stamina = 100;
+    stepSparringSimulation(
+      sim,
+      { ...NEUTRAL_INPUT, queuedFeint: 'knee-feint' },
+      0.016,
+      WT_RULES_BRIDGE
+    );
+
+    expect(sim.adaptiveTelemetry.brokenByFeint).toBe(true);
+    expect(sim.adaptiveTelemetry.isAdapted).toBe(false);
+    expect(sim.adaptiveTelemetry.adaptationLevel).toBeLessThan(0.25);
+    expect(sim.adaptiveBreakBonusTimer).toBeGreaterThan(1.5);
+  });
+
+  it('v5.0 Local 2-Player Versus Mode routes player2Input directly to Hong with zero AI override', () => {
+    const sim = createSparringSimulation({
+      mode: 'match',
+      controlMode: 'local-2p',
+      aiArchetypeId: 'olympian',
+      weightClassId: 'm-68',
+      roundDurationSec: 60,
+      pssThresholds: { body: 58, head: 42 },
+      playerBeltColor: '#111622',
+      rules: WT_RULES_BRIDGE,
+    });
+    sim.kalYeoFreezeTimer = 0;
+    sim.chung.x = -1.6;
+    sim.hong.x = 1.6;
+
+    // Idle for 25 frames with neutral P1 & P2 inputs: AI must NOT take over Hong!
+    for (let i = 0; i < 25; i++) {
+      stepSparringSimulation(
+        sim,
+        NEUTRAL_INPUT,
+        0.016,
+        WT_RULES_BRIDGE,
+        NEUTRAL_INPUT
+      );
+    }
+    expect(sim.hong.action).toBeNull();
+    expect(sim.hong.footwork).toBeNull();
+    expect(Math.abs(sim.hong.x - 1.6)).toBeLessThan(0.05);
+
+    // P2 executes independent footwork + 5pt Spinning Hook while P1 holds High Block
+    stepSparringSimulation(
+      sim,
+      { ...NEUTRAL_INPUT, blockZone: 'high' },
+      0.016,
+      WT_RULES_BRIDGE,
+      { ...NEUTRAL_INPUT, queuedFootwork: 'forward-slide-1' }
+    );
+    expect(sim.chung.activeBlockZone).toBe('high');
+    expect(sim.hong.footwork?.id).toBe('forward-slide-1');
+
+    for (let i = 0; i < 18; i++) {
+      stepSparringSimulation(
+        sim,
+        { ...NEUTRAL_INPUT, blockZone: 'high' },
+        0.016,
+        WT_RULES_BRIDGE,
+        NEUTRAL_INPUT
+      );
+    }
+    expect(sim.hong.x).toBeLessThan(1.3); // Hong moved left toward Chung!
+
+    stepSparringSimulation(
+      sim,
+      NEUTRAL_INPUT,
+      0.016,
+      WT_RULES_BRIDGE,
+      { ...NEUTRAL_INPUT, queuedAttack: 'dwi-huryeo-chagi' }
+    );
+    expect(sim.hong.action?.attackId).toBe('dwi-huryeo-chagi');
+  });
+
+  it('v5.0 Standard Gamepad API pure mapper handles sticks, 3-zone blocks, RT turning modifiers, feints, and edge triggers', () => {
+    const makePad = (
+      pressedIndices: number[],
+      axes: number[] = [0, 0, 0, 0]
+    ): GamepadSnapshot => ({
+      id: 'Standard DualSense Controller',
+      index: 0,
+      connected: true,
+      axes,
+      buttons: Array.from({ length: 18 }, (_, i) => ({
+        pressed: pressedIndices.includes(i),
+        value: pressedIndices.includes(i) ? 1 : 0,
+      })),
+    });
+
+    // Frame 1: Left Stick right + LB High Block + A (Dollyeo-chagi) + L3 (Knee Feint)
+    const f1 = mapGamepadSnapshotToInput(
+      makePad([0, 4, 10], [0.85, 0, 0, 0]),
+      undefined,
+      1
+    );
+    expect(f1.input.moveRight).toBe(true);
+    expect(f1.input.blockZone).toBe('high');
+    expect(f1.input.queuedAttack).toBe('dollyeo-chagi');
+    expect(f1.input.queuedFeint).toBe('knee-feint');
+
+    // Frame 2: Still holding A & L3 -> edge-triggered so no duplicate queued attack/feint!
+    const f2 = mapGamepadSnapshotToInput(
+      makePad([0, 4, 10], [0.85, 0, 0, 0]),
+      f1.nextMemory,
+      1
+    );
+    expect(f2.input.queuedAttack).toBeNull();
+    expect(f2.input.queuedFeint).toBeNull();
+    expect(f2.input.blockZone).toBe('high');
+
+    // Frame 3: Hold RT (7) + press Y (3) -> 5pt Dwi-huryeo-chagi + LT (6) Mid Block
+    const f3 = mapGamepadSnapshotToInput(
+      makePad([3, 6, 7], [0, 0, 0, 0]),
+      f2.nextMemory,
+      1
+    );
+    expect(f3.input.blockZone).toBe('mid');
+    expect(f3.input.queuedAttack).toBe('dwi-huryeo-chagi');
+
+    // Merge preserves keyboard hold alongside gamepad strike
+    const merged = mergePlayerInputs(
+      { ...NEUTRAL_INPUT, moveLeft: true },
+      f3.input
+    );
+    expect(merged.moveLeft).toBe(true);
+    expect(merged.queuedAttack).toBe('dwi-huryeo-chagi');
   });
 });

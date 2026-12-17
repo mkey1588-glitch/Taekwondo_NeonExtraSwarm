@@ -731,6 +731,76 @@ export interface DrillCompletionRecord {
 }
 
 /* -------------------------------------------------------------------------- */
+/*  v5.0 Olympic 16-Bracket Tournament, Adaptive AI, Local 2P & Gamepad       */
+/* -------------------------------------------------------------------------- */
+
+export type TournamentStage = 'r16' | 'qf' | 'sf' | 'final';
+
+export interface TournamentSeed {
+  id: string;
+  name: string;
+  nameZh: string;
+  nameKo: string;
+  countryCode: string;
+  countryFlag: string;
+  seedNumber: number;
+  aiTier: 'novice' | 'national' | 'grand-prix' | 'olympic';
+  fightingStyle: LocalizedText;
+  signatureMove: CombatAttackId;
+  worldRankPoints: number;
+  beltRankId: BeltRankId;
+  isPlayer?: boolean;
+}
+
+export interface TournamentMatchSlot {
+  matchId: string;
+  stage: TournamentStage;
+  slotIndex: number;
+  chungSeedId: string | null;
+  hongSeedId: string | null;
+  winnerSeedId: string | null;
+  scoreSummary?: string;
+  isPlayerMatch?: boolean;
+}
+
+export type TournamentPlacement = 'gold' | 'silver' | 'bronze' | 'qf' | 'r16';
+
+export interface OlympicTournamentState {
+  id: string;
+  weightClassId: string;
+  stage: TournamentStage;
+  seeds: TournamentSeed[];
+  matches: TournamentMatchSlot[];
+  playerSeedId: string;
+  currentMatchId: string | null;
+  status: 'weigh-in' | 'active' | 'champion' | 'eliminated';
+  placement?: TournamentPlacement;
+  startedAt: string;
+}
+
+export interface MedalRecord {
+  id: string;
+  weightClassId: string;
+  weightClassLabel: LocalizedText;
+  medal: 'gold' | 'silver' | 'bronze';
+  worldRankingPointsEarned: number;
+  earnedAt: string;
+  finalsScore: string;
+}
+
+export type ControlMode = 'solo-ai' | 'local-2p';
+
+export interface AdaptiveHabitTelemetry {
+  zoneCounts: { high: number; mid: number; low: number };
+  repeatedAttackId: CombatAttackId | null;
+  adaptationLevel: number; // 0..1
+  aiGuardBias: { high: number; mid: number; low: number };
+  isAdapted: boolean;
+  brokenByFeint?: boolean;
+  counterHint?: LocalizedText;
+}
+
+/* -------------------------------------------------------------------------- */
 /*  Technique Codex, Palgwae Philosophy & Tenets                              */
 /* -------------------------------------------------------------------------- */
 
@@ -933,6 +1003,9 @@ export interface DojangState {
   questProgress: Record<string, number>;
   completedDrills: Record<string, DrillCompletionRecord>;
   lastReplays: MatchReplayRecording[];
+  activeTournament: OlympicTournamentState | null;
+  olympicMedals: MedalRecord[];
+  worldRankingPoints: number;
   terminologyBestScore: number;
   audio: AudioSettings;
 }

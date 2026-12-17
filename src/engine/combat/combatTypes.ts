@@ -1,8 +1,10 @@
 import type {
+  AdaptiveHabitTelemetry,
   BlockMoveId,
   BlockZone,
   CombatAttackId,
   CombatMoveId,
+  ControlMode,
   Corner,
   DistanceZone,
   FeintId,
@@ -22,10 +24,12 @@ export type AiArchetypeId = 'novice' | 'counter' | 'tactician' | 'olympian';
 export type TrainingPartnerMode = 'passive' | 'guard' | 'spar' | 'drill-attacker';
 
 export type {
+  AdaptiveHabitTelemetry,
   BlockMoveId,
   BlockZone,
   CombatAttackId,
   CombatMoveId,
+  ControlMode,
   DistanceZone,
   FeintId,
   FootworkId,

@@ -14,6 +14,8 @@ import type {
   KyorugiMatchRecord,
   Locale,
   MatchReplayRecording,
+  MedalRecord,
+  OlympicTournamentState,
   PoomsaeScoreBreakdown,
   SimsaCertificate,
 } from '../types/taekwondo';
@@ -405,6 +407,9 @@ export function createInitialDojangState(): DojangState {
     questProgress: {},
     completedDrills: {},
     lastReplays: [],
+    activeTournament: null,
+    olympicMedals: [],
+    worldRankingPoints: 0,
     terminologyBestScore: 0,
     audio: {
       muted: false,
@@ -458,6 +463,14 @@ function loadInitialState(): DojangState {
       lastReplays: Array.isArray(parsed.lastReplays)
         ? parsed.lastReplays.slice(0, 3)
         : [],
+      activeTournament: parsed.activeTournament ?? null,
+      olympicMedals: Array.isArray(parsed.olympicMedals)
+        ? parsed.olympicMedals
+        : [],
+      worldRankingPoints:
+        typeof parsed.worldRankingPoints === 'number'
+          ? parsed.worldRankingPoints
+          : 0,
     };
 
     const today = todayISO();
@@ -531,6 +544,9 @@ export interface DojangStoreContextValue {
     input: RecordDrillResultInput
   ) => { xpEarned: number; isFirstClear: boolean };
   saveMatchReplay: (replay: MatchReplayRecording) => void;
+  setActiveTournament: (tournament: OlympicTournamentState | null) => void;
+  awardTournamentMedal: (record: MedalRecord) => boolean;
+  addWorldRankingPoints: (points: number) => void;
   passSimsaExam: (input: PassSimsaExamInput) => SimsaCertificate;
   completeDailyQuest: (questId: string, xpReward?: number) => boolean;
   incrementQuestProgress: (questId: string, delta?: number) => void;
@@ -833,6 +849,51 @@ export function DojangStoreProvider({
     }));
   }, []);
 
+  const setActiveTournament = useCallback(
+    (tournament: OlympicTournamentState | null) => {
+      setState((prev) => ({
+        ...prev,
+        activeTournament: tournament,
+        lastActiveDate: todayISO(),
+      }));
+    },
+    []
+  );
+
+  const awardTournamentMedal = useCallback((record: MedalRecord): boolean => {
+    let awarded = false;
+    setState((prev) => {
+      if (prev.olympicMedals.some((m) => m.id === record.id)) {
+        return prev;
+      }
+      awarded = true;
+      const bonusXP =
+        record.medal === 'gold'
+          ? 320
+          : record.medal === 'silver'
+            ? 210
+            : 140;
+      return {
+        ...prev,
+        xp: prev.xp + bonusXP,
+        worldRankingPoints:
+          prev.worldRankingPoints + record.worldRankingPointsEarned,
+        olympicMedals: [record, ...prev.olympicMedals],
+        lastActiveDate: todayISO(),
+      };
+    });
+    return awarded;
+  }, []);
+
+  const addWorldRankingPoints = useCallback((points: number) => {
+    if (points <= 0) return;
+    setState((prev) => ({
+      ...prev,
+      worldRankingPoints: prev.worldRankingPoints + Math.round(points),
+      lastActiveDate: todayISO(),
+    }));
+  }, []);
+
   const passSimsaExam = useCallback(
     (input: PassSimsaExamInput): SimsaCertificate => {
       const certNo = `KKW-${new Date().getFullYear()}-${Math.floor(
@@ -974,6 +1035,9 @@ export function DojangStoreProvider({
       recordTerminologyScore,
       recordDrillResult,
       saveMatchReplay,
+      setActiveTournament,
+      awardTournamentMedal,
+      addWorldRankingPoints,
       passSimsaExam,
       completeDailyQuest,
       incrementQuestProgress,
@@ -996,6 +1060,9 @@ export function DojangStoreProvider({
       recordTerminologyScore,
       recordDrillResult,
       saveMatchReplay,
+      setActiveTournament,
+      awardTournamentMedal,
+      addWorldRankingPoints,
       passSimsaExam,
       completeDailyQuest,
       incrementQuestProgress,

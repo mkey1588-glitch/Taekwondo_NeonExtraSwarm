@@ -1,5 +1,15 @@
-import { Clock, Play, Shield, Star, Swords, Trophy } from 'lucide-react';
-import type { OlympicWeightClass } from '../../types/taekwondo';
+import {
+  Bot,
+  Clock,
+  Gamepad2,
+  Play,
+  Shield,
+  Star,
+  Swords,
+  Trophy,
+  Users,
+} from 'lucide-react';
+import type { ControlMode, OlympicWeightClass } from '../../types/taekwondo';
 import { useI18n } from '../../i18n';
 import { KoreanTerm } from '../common/KoreanTerm';
 import type { AiArchetypeId } from '../../engine/combat/combatTypes';
@@ -11,6 +21,9 @@ export interface MatchSetupPanelProps {
   onSelectWeightClass: (id: string) => void;
   selectedAiId: AiArchetypeId;
   onSelectAi: (id: AiArchetypeId) => void;
+  controlMode: ControlMode;
+  onSelectControlMode: (mode: ControlMode) => void;
+  gamepadCount?: number;
   roundDurationSec: 45 | 60 | 120;
   onSelectRoundDuration: (sec: 45 | 60 | 120) => void;
   olympicRating: number;
@@ -25,6 +38,9 @@ export function MatchSetupPanel({
   onSelectWeightClass,
   selectedAiId,
   onSelectAi,
+  controlMode,
+  onSelectControlMode,
+  gamepadCount = 0,
   roundDurationSec,
   onSelectRoundDuration,
   olympicRating,
@@ -32,7 +48,7 @@ export function MatchSetupPanel({
   losses,
   onStartMatch,
 }: MatchSetupPanelProps) {
-  const { locale, lt, pick } = useI18n();
+  const { locale, t, lt, pick } = useI18n();
   const selectedWeight =
     weightClasses.find((w) => w.id === selectedWeightClassId) ?? weightClasses[0];
 
@@ -89,18 +105,98 @@ export function MatchSetupPanel({
         </div>
       </div>
 
+      {/* Control Mode Toggle: Solo vs Adaptive AI OR Local 2-Player Versus + Gamepad status */}
+      <div className="hud-card rounded-2xl p-4 sm:p-5">
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-2">
+            <Users className="h-4 w-4 text-[#F0B93A]" />
+            <h3 className="font-display-regal text-sm font-bold text-[#F5F2EB]">
+              {t('controls.modeLabel')}
+            </h3>
+            <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/35 bg-sky-500/12 px-2.5 py-0.5 text-[10px] font-semibold text-sky-200">
+              <Gamepad2 className="h-3 w-3" />
+              {gamepadCount > 0
+                ? t('controls.gamepadConnected', { count: gamepadCount })
+                : t('controls.gamepadReady')}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 sm:w-auto">
+            <button
+              type="button"
+              onClick={() => onSelectControlMode('solo-ai')}
+              className={`flex cursor-pointer items-center justify-center gap-2 rounded-xl border px-4 py-2 text-xs font-extrabold transition ${
+                controlMode === 'solo-ai'
+                  ? 'border-[#1E6BFF] bg-[#1E6BFF]/22 text-white shadow-[0_0_16px_rgba(30,107,255,0.28)]'
+                  : 'border-white/10 bg-[#0A0F1A] text-[#A9B2C3] hover:border-white/25 hover:text-white'
+              }`}
+            >
+              <Bot className="h-4 w-4" />
+              <span>{t('controls.soloAi')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onSelectControlMode('local-2p')}
+              className={`flex cursor-pointer items-center justify-center gap-2 rounded-xl border px-4 py-2 text-xs font-extrabold transition ${
+                controlMode === 'local-2p'
+                  ? 'border-emerald-400 bg-emerald-500/20 text-emerald-100 shadow-[0_0_16px_rgba(34,197,139,0.28)]'
+                  : 'border-white/10 bg-[#0A0F1A] text-[#A9B2C3] hover:border-white/25 hover:text-white'
+              }`}
+            >
+              <Users className="h-4 w-4" />
+              <span>{t('controls.local2p')}</span>
+            </button>
+          </div>
+        </div>
+
+        {controlMode === 'local-2p' && (
+          <div className="mt-3 grid grid-cols-1 gap-2.5 border-t border-white/10 pt-3 text-[11px] md:grid-cols-2">
+            <div className="rounded-xl border border-[#1E6BFF]/35 bg-[#1E6BFF]/10 px-3 py-2">
+              <div className="font-bold text-[#93C5FD]">{t('controls.p1Chung')}</div>
+              <div className="mt-1 text-[#C8D0DF]">
+                {locale === 'zh'
+                  ? '步法: WASD / Q E / Space · 三区格挡: 1 2 3 · 假动作: Z X C · 腿法: H J K L M U I Y O (或手柄1)'
+                  : locale === 'ko'
+                    ? '스텝: WASD / Q E / Space · 3구역 막기: 1 2 3 · 페이크: Z X C · 공격: H J K L M U I Y O (패드1)'
+                    : 'Footwork: WASD / Q E / Space · Blocks: 1/2/3 · Feints: Z/X/C · Strikes: H J K L M U I Y O (or Pad 1)'}
+              </div>
+            </div>
+            <div className="rounded-xl border border-[#E63946]/35 bg-[#E63946]/10 px-3 py-2">
+              <div className="font-bold text-[#FCA5A5]">{t('controls.p2Hong')}</div>
+              <div className="mt-1 text-[#C8D0DF]">
+                {locale === 'zh'
+                  ? '步法: ← → ↑ ↓ / , . / Enter · 三区格挡: 7 8 9 · 假动作: 0 · 腿法: P [ ] ; \' / 或小键盘 1-6 (或手柄2)'
+                  : locale === 'ko'
+                    ? '스텝: ← → ↑ ↓ / , . / Enter · 3구역 막기: 7 8 9 · 페이크: 0 · 공격: P [ ] ; \' / 또는 넘패드 1-6 (패드2)'
+                    : 'Footwork: Arrows / , . / Enter · Blocks: 7/8/9 · Feint: 0 · Strikes: P [ ] ; \' / or Numpad 1-6 (or Pad 2)'}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.35fr_1fr]">
         {/* AI Archetype Selector */}
-        <div className="hud-card rounded-2xl p-5">
+        <div
+          className={`hud-card rounded-2xl p-5 transition ${
+            controlMode === 'local-2p' ? 'opacity-65' : ''
+          }`}
+        >
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Swords className="h-4 w-4 text-[#E63946]" />
               <h3 className="font-display-regal text-base font-bold text-[#F5F2EB]">
-                {locale === 'zh'
-                  ? '选择红方对手流派'
-                  : locale === 'ko'
-                    ? '홍 코너 AI 상대 선택'
-                    : 'SELECT OPPONENT ARCHETYPE (HONG)'}
+                {controlMode === 'local-2p'
+                  ? locale === 'zh'
+                    ? '本地双人对战已启用 · 红方由玩家2实时操控'
+                    : locale === 'ko'
+                      ? '로컬 2인 대전 활성 · 홍 코너는 플레이어 2가 조작'
+                      : 'LOCAL 2P ACTIVE · HUMAN PLAYER 2 CONTROLS HONG'
+                  : locale === 'zh'
+                    ? '选择红方自适应 AI 对手流派'
+                    : locale === 'ko'
+                      ? '홍 코너 적응형 AI 상대 선택'
+                      : 'SELECT ADAPTIVE AI OPPONENT (HONG)'}
               </h3>
             </div>
             <KoreanTerm hangul="홍 선수" size="xs" variant="pill" />

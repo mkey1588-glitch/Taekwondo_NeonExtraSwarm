@@ -10,6 +10,7 @@ import {
   Edit3,
   Film,
   Flame,
+  Medal,
   Play,
   Shield,
   Sparkles,
@@ -106,6 +107,31 @@ export function DojangHub({ onNavigate }: PageProps) {
   const maxPossibleStars = POOMSAE_LIST.length * 3;
   const totalTechniques = TECHNIQUES.length;
   const completedDrillsCount = Object.keys(state.completedDrills).length;
+
+  const medalCounts = useMemo(() => {
+    let gold = 0;
+    let silver = 0;
+    let bronze = 0;
+    for (const m of state.olympicMedals) {
+      if (m.medal === 'gold') gold += 1;
+      else if (m.medal === 'silver') silver += 1;
+      else bronze += 1;
+    }
+    return { gold, silver, bronze };
+  }, [state.olympicMedals]);
+
+  const activeTournamentStageLabel = useMemo(() => {
+    if (!state.activeTournament || state.activeTournament.status !== 'active') {
+      return null;
+    }
+    const map = {
+      r16: t('tournament.stageR16'),
+      qf: t('tournament.stageQf'),
+      sf: t('tournament.stageSf'),
+      final: t('tournament.stageFinal'),
+    };
+    return map[state.activeTournament.stage];
+  }, [state.activeTournament, t]);
 
   const recommendedFormLabel = pick({
     zh: recommendedForm.nameZh ?? FORM_ZH_FALLBACK[recommendedForm.id],
@@ -681,6 +707,101 @@ export function DojangHub({ onNavigate }: PageProps) {
               </div>
             );
           })}
+        </div>
+      </section>
+
+      {/* =================================================================== */}
+      {/* 2B. OLYMPIC CAREER & MEDAL CABINET (16-SEED KNOCKOUT TOURNAMENT)    */}
+      {/* =================================================================== */}
+      <section className="hud-card rounded-2xl p-5 sm:p-6 border-[#F0B93A]/28 bg-gradient-to-r from-[#F0B93A]/[0.09] via-[#111722] to-[#1E6BFF]/[0.09]">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div className="flex items-start gap-4">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[#F0B93A]/45 bg-[#F0B93A]/15 text-[#FFD466] gold-glow">
+              <Medal className="h-6 w-6" />
+            </div>
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-display-regal text-base sm:text-lg font-bold tracking-wide text-[#F5F2EB]">
+                  {t('hub.medalCabinetTitle')}
+                </h2>
+                <KoreanTerm hangul="올림픽 토너먼트" size="xs" variant="pill" />
+                {activeTournamentStageLabel && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#22C58B]/45 bg-[#22C58B]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#5CE1B1]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#22C58B] animate-pulse" />
+                    {t('tournament.inProgress')} · {activeTournamentStageLabel}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs sm:text-sm text-[#A9B2C3] max-w-2xl">
+                {t('hub.medalCabinetSub')}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            {/* Gold / Silver / Bronze Medal Counters */}
+            <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#090C12]/70 px-3.5 py-2">
+              <div
+                className="flex items-center gap-1.5 pr-2.5 border-r border-white/10"
+                title={t('tournament.medalGold')}
+              >
+                <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-b from-[#FFE07D] to-[#D49A1A] text-[10px] font-black text-[#090C12] shadow-sm">
+                  G
+                </span>
+                <span className="font-score text-sm font-bold text-[#FFD466]">
+                  {medalCounts.gold}
+                </span>
+              </div>
+              <div
+                className="flex items-center gap-1.5 pr-2.5 border-r border-white/10"
+                title={t('tournament.medalSilver')}
+              >
+                <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-b from-[#F1F5F9] to-[#94A3B8] text-[10px] font-black text-[#090C12] shadow-sm">
+                  S
+                </span>
+                <span className="font-score text-sm font-bold text-[#E2E8F0]">
+                  {medalCounts.silver}
+                </span>
+              </div>
+              <div
+                className="flex items-center gap-1.5 pr-2.5 border-r border-white/10"
+                title={t('tournament.medalBronze')}
+              >
+                <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-b from-[#F2A66E] to-[#9C5221] text-[10px] font-black text-[#090C12] shadow-sm">
+                  B
+                </span>
+                <span className="font-score text-sm font-bold text-[#F2B88B]">
+                  {medalCounts.bronze}
+                </span>
+              </div>
+              <div className="pl-0.5 text-left leading-tight">
+                <div className="text-[10px] text-[#A9B2C3]">
+                  {t('tournament.worldRankPts')}
+                </div>
+                <div className="font-score text-xs font-bold text-[#7CB0FF]">
+                  {state.worldRankingPoints} PTS
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.unlockAudio();
+                soundEngine.playWhistle('short');
+                onNavigate('kyorugi', { tab: 'tournament' });
+              }}
+              className="group inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#F0B93A] to-[#D99B1E] px-4 py-3 text-xs sm:text-sm font-bold text-[#090C12] shadow-lg gold-glow hover:brightness-110 transition-all cursor-pointer"
+            >
+              <Trophy className="h-4 w-4" />
+              <span>
+                {activeTournamentStageLabel
+                  ? t('hub.medalResumeCta')
+                  : t('hub.medalCabinetCta')}
+              </span>
+              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+            </button>
+          </div>
         </div>
       </section>
 

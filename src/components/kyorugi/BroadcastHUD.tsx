@@ -1,19 +1,27 @@
 import {
   AlertTriangle,
   Award,
+  Brain,
   Crosshair,
   Flame,
+  Gamepad2,
   ShieldCheck,
   ShieldAlert,
   Sparkles,
   Timer,
+  Trophy,
+  Users,
   Video,
   Zap,
 } from 'lucide-react';
 import type {
+  AdaptiveHabitTelemetry,
+  ControlMode,
   MatchState,
   OlympicWeightClass,
   RoundState,
+  TournamentSeed,
+  TournamentStage,
 } from '../../types/taekwondo';
 import { useI18n } from '../../i18n';
 import { KoreanTerm } from '../common/KoreanTerm';
@@ -49,6 +57,13 @@ export interface BroadcastHUDProps {
   trainingMode?: boolean;
   trainingHits?: number;
   trainingBestPower?: number;
+  controlMode?: ControlMode;
+  adaptiveTelemetry?: AdaptiveHabitTelemetry;
+  gamepadCount?: number;
+  tournamentContext?: {
+    stage: TournamentStage;
+    opponentSeed: TournamentSeed;
+  } | null;
 }
 
 function formatClock(sec: number): string {
@@ -77,8 +92,31 @@ export function BroadcastHUD({
   trainingMode = false,
   trainingHits = 0,
   trainingBestPower = 0,
+  controlMode = 'solo-ai',
+  adaptiveTelemetry,
+  gamepadCount = 0,
+  tournamentContext = null,
 }: BroadcastHUDProps) {
   const { locale, t, lt, pick } = useI18n();
+
+  const stageLabel = tournamentContext
+    ? tournamentContext.stage === 'r16'
+      ? t('tournament.stageR16')
+      : tournamentContext.stage === 'qf'
+        ? t('tournament.stageQf')
+        : tournamentContext.stage === 'sf'
+          ? t('tournament.stageSf')
+          : t('tournament.stageFinal')
+    : null;
+
+  const isLocal2P = !trainingMode && controlMode === 'local-2p';
+  const showAdaptiveBanner =
+    !trainingMode &&
+    !isLocal2P &&
+    adaptiveTelemetry &&
+    (adaptiveTelemetry.isAdapted ||
+      adaptiveTelemetry.brokenByFeint ||
+      adaptiveTelemetry.adaptationLevel >= 0.3);
 
   const chungScore = currentRound.chung.score;
   const hongScore = currentRound.hong.score;
@@ -118,13 +156,21 @@ export function BroadcastHUD({
               <div className="flex flex-wrap items-center gap-2">
                 <KoreanTerm
                   hangul="청"
-                  label={locale === 'zh' ? '青方 · 청' : 'CHUNG · 청'}
+                  label={
+                    isLocal2P
+                      ? t('controls.p1Chung')
+                      : locale === 'zh'
+                        ? '青方 · 청'
+                        : 'CHUNG · 청'
+                  }
                   size="xs"
                   variant="badge"
                   className="!border-[#4C8DFF]/60 !bg-[#1E6BFF] !text-white"
                 />
                 <span className="truncate text-xs font-medium text-[#A9B2C3]">
-                  {playerBeltLabel}
+                  {tournamentContext
+                    ? `${t('tournament.seedLabel', { n: 8 })} · ${playerBeltLabel}`
+                    : playerBeltLabel}
                 </span>
               </div>
               <div className="mt-0.5 truncate text-sm font-bold text-[#F5F2EB] sm:text-base">
@@ -198,6 +244,18 @@ export function BroadcastHUD({
           {/* CENTER: ROUND, CLOCK, LIVE DISTANCE ZONE & IVR CARD */}
           <div className="flex flex-col items-center justify-center gap-1.5 px-2 text-center">
             <div className="flex flex-wrap items-center justify-center gap-1.5">
+              {stageLabel && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#F0B93A]/60 bg-[#F0B93A]/20 px-2.5 py-0.5 text-[10px] font-extrabold tracking-wider text-[#FFD466]">
+                  <Trophy className="h-3 w-3" />
+                  {stageLabel}
+                </span>
+              )}
+              {isLocal2P && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/50 bg-emerald-500/18 px-2.5 py-0.5 text-[10px] font-extrabold tracking-wider text-emerald-200">
+                  <Users className="h-3 w-3" />
+                  {t('controls.local2p')}
+                </span>
+              )}
               <span className="rounded-full border border-[#F0B93A]/35 bg-[#F0B93A]/12 px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-[#F0B93A]">
                 {trainingMode
                   ? locale === 'zh'
@@ -210,6 +268,12 @@ export function BroadcastHUD({
               <span className="rounded-full border border-white/12 bg-white/5 px-2 py-0.5 font-score text-[10px] font-semibold text-[#A9B2C3]">
                 {weightLabel}
               </span>
+              {gamepadCount > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/45 bg-sky-500/15 px-2 py-0.5 text-[10px] font-bold text-sky-200">
+                  <Gamepad2 className="h-3 w-3" />
+                  {t('controls.gamepadConnected', { count: gamepadCount })}
+                </span>
+              )}
             </div>
 
             <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-[#070A12] px-4 py-1.5 shadow-inner">
@@ -282,11 +346,25 @@ export function BroadcastHUD({
             <div className="min-w-0 flex-1 text-right">
               <div className="flex flex-wrap items-center justify-end gap-2">
                 <span className="truncate text-xs font-medium text-[#A9B2C3]">
-                  {lt(aiProfile.rankLabel)}
+                  {isLocal2P
+                    ? locale === 'zh'
+                      ? '本地双人对战'
+                      : locale === 'ko'
+                        ? '로컬 2인 대전'
+                        : 'Human Player 2'
+                    : tournamentContext
+                      ? `${tournamentContext.opponentSeed.countryFlag} ${tournamentContext.opponentSeed.countryCode} · ${t('tournament.seedLabel', { n: tournamentContext.opponentSeed.seedNumber })}`
+                      : lt(aiProfile.rankLabel)}
                 </span>
                 <KoreanTerm
                   hangul="홍"
-                  label={locale === 'zh' ? '红方 · 홍' : 'HONG · 홍'}
+                  label={
+                    isLocal2P
+                      ? t('controls.p2Hong')
+                      : locale === 'zh'
+                        ? '红方 · 홍'
+                        : 'HONG · 홍'
+                  }
                   size="xs"
                   variant="badge"
                   className="!border-[#FF5A67]/60 !bg-[#E63946] !text-white"
@@ -299,7 +377,19 @@ export function BroadcastHUD({
                     : locale === 'ko'
                       ? '3D 훈련 파트너'
                       : '3D Sparring Partner'
-                  : lt(aiProfile.name)}
+                  : isLocal2P
+                    ? locale === 'zh'
+                      ? '玩家 2 (红方挑战者)'
+                      : locale === 'ko'
+                        ? '플레이어 2 (홍 도전자)'
+                        : 'Player 2 (Hong Challenger)'
+                    : tournamentContext
+                      ? `${tournamentContext.opponentSeed.countryFlag} ${pick({
+                          zh: tournamentContext.opponentSeed.nameZh,
+                          en: tournamentContext.opponentSeed.name,
+                          ko: tournamentContext.opponentSeed.nameKo,
+                        })}`
+                      : lt(aiProfile.name)}
               </div>
 
               <div className="mt-1.5 flex flex-wrap items-center justify-end gap-3">
@@ -472,6 +562,66 @@ export function BroadcastHUD({
             )}
           </div>
         </div>
+
+        {/* v5.0 Adaptive Habit-Reading Counter AI Telemetry Banner */}
+        {showAdaptiveBanner && adaptiveTelemetry && (
+          <div
+            className={`mt-2.5 flex flex-col gap-2 rounded-xl border px-3 py-2 transition-all sm:flex-row sm:items-center sm:justify-between ${
+              adaptiveTelemetry.isAdapted
+                ? 'border-[#E63946]/55 bg-gradient-to-r from-[#E63946]/18 via-amber-500/12 to-transparent'
+                : adaptiveTelemetry.brokenByFeint
+                  ? 'border-sky-400/50 bg-gradient-to-r from-sky-500/18 via-emerald-500/12 to-transparent'
+                  : 'border-amber-400/35 bg-amber-500/10'
+            }`}
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${
+                  adaptiveTelemetry.isAdapted
+                    ? 'animate-pulse bg-[#E63946] text-white'
+                    : adaptiveTelemetry.brokenByFeint
+                      ? 'bg-sky-500 text-white'
+                      : 'bg-amber-500/25 text-amber-200'
+                }`}
+              >
+                <Brain className="h-3 w-3" />
+                {adaptiveTelemetry.isAdapted
+                  ? t('adaptive.adapted')
+                  : adaptiveTelemetry.brokenByFeint
+                    ? t('adaptive.broken')
+                    : t('adaptive.reading')}
+              </span>
+              {adaptiveTelemetry.counterHint && (
+                <span className="text-xs font-medium text-[#F5F2EB]">
+                  {lt(adaptiveTelemetry.counterHint)}
+                </span>
+              )}
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2.5">
+              <div className="flex items-center gap-1 font-score text-[10px] text-[#A9B2C3]">
+                <span>{t('adaptive.label')}</span>
+                <span className="font-bold text-[#FFD466]">
+                  {Math.round(adaptiveTelemetry.adaptationLevel * 100)}%
+                </span>
+              </div>
+              <div className="h-1.5 w-20 overflow-hidden rounded-full bg-white/10">
+                <div
+                  className={`h-full rounded-full transition-all duration-200 ${
+                    adaptiveTelemetry.isAdapted
+                      ? 'bg-gradient-to-r from-amber-400 to-[#E63946]'
+                      : adaptiveTelemetry.brokenByFeint
+                        ? 'bg-sky-400'
+                        : 'bg-amber-400'
+                  }`}
+                  style={{
+                    width: `${Math.round(adaptiveTelemetry.adaptationLevel * 100)}%`,
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
