@@ -372,7 +372,7 @@ export const TerminologyBlitz: React.FC<TerminologyBlitzProps> = ({
   ];
 
   return (
-    <div className="hud-card relative overflow-hidden rounded-2xl p-6 sm:p-8">
+    <div className="hud-card relative overflow-hidden rounded-2xl p-4 sm:p-8">
       <div className="taegeuk-accent-bar absolute inset-x-0 top-0 h-1" />
 
       {/* READY / MODE SELECT SCREEN */}
@@ -556,7 +556,7 @@ export const TerminologyBlitz: React.FC<TerminologyBlitzProps> = ({
               </span>
             )}
 
-            <h4 className="font-korean text-4xl font-black tracking-tight text-hanji sm:text-5xl">
+            <h4 className="break-words font-korean text-3xl font-black tracking-tight text-hanji sm:text-5xl">
               {currentQuestion.promptPrimary}
             </h4>
 
@@ -631,7 +631,7 @@ export const TerminologyBlitz: React.FC<TerminologyBlitzProps> = ({
                   type="button"
                   disabled={Boolean(feedback)}
                   onClick={() => handleAnswer(opt.id)}
-                  className={`flex items-start gap-3.5 rounded-xl border p-4 text-left transition ${stateStyle}`}
+                  className={`flex min-h-[52px] items-start gap-3.5 rounded-xl border p-4 text-left transition cursor-pointer ${stateStyle}`}
                 >
                   <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-white/5 font-score text-xs font-bold text-gold">
                     {idx + 1}

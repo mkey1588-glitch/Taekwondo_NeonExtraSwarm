@@ -626,7 +626,7 @@ export const TechniqueVideo3DPlayer: React.FC<TechniqueVideo3DPlayerProps> = ({
 
         {/* Optional Secondary 2D Footwork / Blueprint Picture-in-Picture (Off by default) */}
         {show2dOverlay && category && (
-          <div className="absolute bottom-3 right-3 z-10 w-52 overflow-hidden rounded-xl border border-gold/45 bg-[#070B12]/95 p-1.5 shadow-2xl backdrop-blur">
+          <div className="absolute bottom-3 right-3 z-10 w-44 sm:w-52 overflow-hidden rounded-xl border border-gold/45 bg-[#070B12]/95 p-1.5 shadow-2xl backdrop-blur">
             <TechniqueDiagram
               id={techniqueId}
               category={category}
@@ -639,10 +639,10 @@ export const TechniqueVideo3DPlayer: React.FC<TechniqueVideo3DPlayerProps> = ({
       </div>
 
       {/* Video Transport, Slow-Mo, 4-Phase Scrubber & Camera Presets */}
-      <div className="space-y-3 border-t border-white/10 bg-[#0D1322] p-3.5 sm:p-4">
+      <div className="space-y-3 border-t border-white/10 bg-[#0D1322] p-3 sm:p-4">
         {/* 4-Phase Clickable Jump Bar + Interactive Timeline Range Scrubber */}
         <div className="space-y-2">
-          <div className="grid grid-cols-4 gap-1.5">
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
             {PHASES.map((pz, idx) => {
               const active = activePhaseKey === pz.key;
               return (
@@ -650,7 +650,7 @@ export const TechniqueVideo3DPlayer: React.FC<TechniqueVideo3DPlayerProps> = ({
                   key={pz.key}
                   type="button"
                   onClick={() => handleJumpPhase(pz.jumpTo)}
-                  className={`truncate rounded-lg border px-2 py-1 text-center text-[10px] font-bold transition cursor-pointer ${
+                  className={`min-h-[36px] truncate rounded-lg border px-2 py-1.5 text-center text-[11px] sm:text-[10px] font-bold transition cursor-pointer ${
                     active
                       ? pz.bgActive
                       : 'border-white/10 bg-white/[0.03] text-hanji-muted hover:border-white/25 hover:text-hanji'
@@ -662,7 +662,7 @@ export const TechniqueVideo3DPlayer: React.FC<TechniqueVideo3DPlayerProps> = ({
             })}
           </div>
 
-          <div className="relative flex items-center gap-2.5">
+          <div className="relative flex items-center gap-2.5 py-1">
             <input
               type="range"
               min={0}
@@ -671,7 +671,7 @@ export const TechniqueVideo3DPlayer: React.FC<TechniqueVideo3DPlayerProps> = ({
               value={phase}
               onChange={(e) => handleScrub(parseFloat(e.target.value))}
               aria-label="3D motion timeline scrubber"
-              className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/15 accent-[#F0B93A]"
+              className="h-2 w-full cursor-pointer appearance-none rounded-full bg-white/15 accent-[#F0B93A]"
             />
             <span className="w-10 shrink-0 text-right font-score text-[11px] font-bold text-gold-bright">
               {Math.round(phase * 100)}%
@@ -692,7 +692,7 @@ export const TechniqueVideo3DPlayer: React.FC<TechniqueVideo3DPlayerProps> = ({
                 }
                 setIsPlaying((p) => !p);
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-gold to-[#E2A523] px-3.5 py-1.5 text-xs font-black text-obsidian shadow hover:brightness-110 cursor-pointer"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-gradient-to-r from-gold to-[#E2A523] px-3.5 py-2 text-xs font-black text-obsidian shadow hover:brightness-110 cursor-pointer"
             >
               {isPlaying ? (
                 <>
@@ -716,9 +716,9 @@ export const TechniqueVideo3DPlayer: React.FC<TechniqueVideo3DPlayerProps> = ({
               }}
               title={t('common.reset')}
               aria-label={t('common.reset')}
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/12 bg-white/5 text-hanji-muted transition hover:border-gold/40 hover:text-hanji cursor-pointer"
+              className="flex h-[38px] w-[38px] items-center justify-center rounded-lg border border-white/12 bg-white/5 text-hanji-muted transition hover:border-gold/40 hover:text-hanji cursor-pointer"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
+              <RotateCcw className="h-4 w-4" />
             </button>
 
             <button
@@ -728,13 +728,13 @@ export const TechniqueVideo3DPlayer: React.FC<TechniqueVideo3DPlayerProps> = ({
                 setIsLooping((l) => !l);
               }}
               title={t('codex3d.loop')}
-              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer ${
+              className={`inline-flex min-h-[38px] items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer ${
                 isLooping
                   ? 'border-chung/55 bg-chung/15 text-chung-bright'
                   : 'border-white/10 bg-white/5 text-hanji-muted hover:text-hanji'
               }`}
             >
-              <Repeat className="h-3 w-3" />
+              <Repeat className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">{t('codex3d.loop')}</span>
             </button>
 
@@ -748,7 +748,7 @@ export const TechniqueVideo3DPlayer: React.FC<TechniqueVideo3DPlayerProps> = ({
                     soundEngine.playUiClick();
                     setSpeed(sp);
                   }}
-                  className={`rounded-md px-2 py-1 font-bold transition cursor-pointer ${
+                  className={`min-h-[34px] rounded-md px-2.5 py-1 font-bold transition cursor-pointer ${
                     speed === sp
                       ? 'bg-gold text-obsidian'
                       : 'text-hanji-muted hover:text-hanji'
@@ -761,14 +761,14 @@ export const TechniqueVideo3DPlayer: React.FC<TechniqueVideo3DPlayerProps> = ({
           </div>
 
           {/* 4 Camera Presets */}
-          <div className="flex flex-wrap items-center gap-1">
-            <Camera className="mr-0.5 h-3.5 w-3.5 text-hanji-muted" />
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Camera className="mr-0.5 h-3.5 w-3.5 shrink-0 text-hanji-muted" />
             {cameraButtons.map((cam) => (
               <button
                 key={cam.preset}
                 type="button"
                 onClick={() => handleCameraPreset(cam.preset)}
-                className={`rounded-lg border px-2 py-1 text-[10px] font-bold transition cursor-pointer ${
+                className={`min-h-[36px] rounded-lg border px-2.5 py-1.5 text-[11px] sm:text-[10px] font-bold transition cursor-pointer ${
                   cameraPreset === cam.preset
                     ? 'border-chung bg-chung/20 text-chung-bright'
                     : 'border-white/10 bg-white/[0.03] text-hanji-muted hover:border-white/25 hover:text-hanji'

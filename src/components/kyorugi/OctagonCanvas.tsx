@@ -317,7 +317,7 @@ export function OctagonCanvas({
     <div
       className={
         className ??
-        'relative h-[390px] w-full overflow-hidden rounded-2xl border border-white/12 bg-[#060A14] shadow-2xl sm:h-[440px] lg:h-[480px]'
+        'relative h-[270px] w-full overflow-hidden rounded-2xl border border-white/12 bg-[#060A14] shadow-2xl sm:h-[420px] lg:h-[480px]'
       }
     >
       {/* True Three.js WebGL Mount Point */}
@@ -329,8 +329,8 @@ export function OctagonCanvas({
 
       {/* Top-Left 3D Camera Preset Bar & Distance Rings Toggle */}
       {showCameraBar && (
-        <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-xl border border-white/12 bg-[#070B14]/80 p-1 backdrop-blur-md">
+        <div className="pointer-events-none absolute inset-x-2 top-2 flex flex-wrap items-center justify-between gap-1.5 sm:inset-x-3 sm:top-3 sm:gap-2">
+          <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-white/12 bg-[#070B14]/80 p-1 backdrop-blur-md">
             <span className="hidden items-center gap-1 px-2 text-[10px] font-bold uppercase text-[#A9B2C3] sm:inline-flex">
               <Camera className="h-3 w-3 text-[#F0B93A]" /> 3D
             </span>

@@ -1251,7 +1251,7 @@ export const PoomsaeCanvas: React.FC<PoomsaeCanvasProps> = ({
 
       {/* Live 4-Phase Kukkiwon Execution Indicator (Study Playback) */}
       {showPhaseHud && (
-        <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-10 pointer-events-none flex items-center gap-1 rounded-xl bg-[#090C12]/80 backdrop-blur-md border border-white/12 px-2.5 py-1.5 shadow-lg">
+        <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-10 pointer-events-none flex items-center gap-0.5 sm:gap-1 rounded-xl bg-[#090C12]/80 backdrop-blur-md border border-white/12 px-1.5 sm:px-2.5 py-1 sm:py-1.5 shadow-lg max-w-[94%]">
           {(
             [
               {

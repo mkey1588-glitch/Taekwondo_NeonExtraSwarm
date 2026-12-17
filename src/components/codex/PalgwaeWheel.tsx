@@ -134,7 +134,7 @@ export const PalgwaeWheel: React.FC<PalgwaeWheelProps> = ({
       {/* Upper Section: Interactive Compass Wheel + Illuminated Shrine Dossier */}
       <div className="grid items-center gap-6 lg:grid-cols-12">
         {/* Compass Wheel Container */}
-        <div className="hud-card relative flex flex-col items-center justify-center rounded-2xl p-6 lg:col-span-6">
+        <div className="hud-card relative flex min-w-0 flex-col items-center justify-center rounded-2xl p-4 sm:p-6 lg:col-span-6">
           <div className="mb-2 flex w-full flex-wrap items-center justify-between gap-2">
             <div>
               <div className="flex items-center gap-2">
@@ -321,7 +321,7 @@ export const PalgwaeWheel: React.FC<PalgwaeWheelProps> = ({
         </div>
 
         {/* Active Trigram Philosophy & Linked Poomsae Shrine */}
-        <div className="hud-card relative overflow-hidden rounded-2xl p-6 sm:p-8 lg:col-span-6">
+        <div className="hud-card relative min-w-0 overflow-hidden rounded-2xl p-4 sm:p-8 lg:col-span-6">
           <div
             className="absolute inset-x-0 top-0 h-1"
             style={{ backgroundColor: activeTrigram.accentColor }}
@@ -473,7 +473,7 @@ export const PalgwaeWheel: React.FC<PalgwaeWheelProps> = ({
                   key={trigram.id}
                   type="button"
                   onClick={() => handleSelectTrigram(trigram)}
-                  className={`flex flex-col items-center rounded-lg border py-2 text-center transition ${
+                  className={`flex min-h-[44px] flex-col items-center justify-center rounded-lg border py-2 text-center transition cursor-pointer ${
                     active
                       ? 'border-gold bg-gold/15 text-gold-bright'
                       : 'border-white/10 bg-white/[0.02] text-hanji-muted hover:border-white/25 hover:text-hanji'
@@ -491,7 +491,7 @@ export const PalgwaeWheel: React.FC<PalgwaeWheelProps> = ({
       </div>
 
       {/* Lower Section: The 5 Tenets of Taekwondo */}
-      <div className="hud-card rounded-2xl p-6 sm:p-8">
+      <div className="hud-card rounded-2xl p-4 sm:p-8">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-gold">

@@ -100,7 +100,7 @@ export function PostMatchScorecard({
       role="dialog"
       aria-modal="true"
     >
-      <div className="hud-card relative w-full max-w-2xl overflow-hidden rounded-2xl border border-[#F0B93A]/40 p-6 shadow-2xl">
+      <div className="hud-card relative max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#F0B93A]/40 p-4 shadow-2xl sm:p-6">
         <div className="taegeuk-accent-bar absolute inset-x-0 top-0 h-1" />
 
         <div className="flex flex-col items-center text-center">

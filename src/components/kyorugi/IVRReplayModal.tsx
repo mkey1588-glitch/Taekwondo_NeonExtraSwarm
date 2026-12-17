@@ -56,7 +56,7 @@ export function IVRReplayModal({
       role="dialog"
       aria-modal="true"
     >
-      <div className="hud-card relative w-full max-w-3xl overflow-hidden rounded-2xl border border-[#F0B93A]/45 p-5 shadow-2xl">
+      <div className="hud-card relative max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-[#F0B93A]/45 p-4 shadow-2xl sm:p-5">
         <div className="taegeuk-accent-bar absolute inset-x-0 top-0 h-[3px]" />
 
         <div className="flex flex-wrap items-center justify-between gap-2">

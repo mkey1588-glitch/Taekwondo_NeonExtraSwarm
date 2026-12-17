@@ -118,7 +118,7 @@ export const WtRulebookReference: React.FC<WtRulebookReferenceProps> = ({
   return (
     <div className="space-y-8">
       {/* SECTION 1: WT Kyorugi Scoring Matrix (1-5 pts) */}
-      <section className="hud-card rounded-2xl p-6 sm:p-8">
+      <section className="hud-card rounded-2xl p-4 sm:p-8">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-chung-bright">
@@ -363,7 +363,7 @@ export const WtRulebookReference: React.FC<WtRulebookReferenceProps> = ({
       {/* SECTION 2: Gam-jeom Penalties & Olympic Weight Classes */}
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Gam-jeom Penalty Code */}
-        <section className="hud-card rounded-2xl p-6 lg:col-span-7">
+        <section className="hud-card min-w-0 rounded-2xl p-4 sm:p-6 lg:col-span-7">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-hong-bright">
@@ -419,7 +419,7 @@ export const WtRulebookReference: React.FC<WtRulebookReferenceProps> = ({
         </section>
 
         {/* Olympic Weight Classes */}
-        <section className="hud-card rounded-2xl p-6 lg:col-span-5">
+        <section className="hud-card min-w-0 rounded-2xl p-4 sm:p-6 lg:col-span-5">
           <div className="mb-4 flex items-center justify-between gap-3">
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.18em] text-gold">
@@ -496,7 +496,7 @@ export const WtRulebookReference: React.FC<WtRulebookReferenceProps> = ({
       </div>
 
       {/* SECTION 3: WT Recognized Poomsae 10.00-Point Scoring System */}
-      <section className="hud-card rounded-2xl p-6 sm:p-8">
+      <section className="hud-card rounded-2xl p-4 sm:p-8">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-gold">
@@ -553,30 +553,39 @@ export const WtRulebookReference: React.FC<WtRulebookReferenceProps> = ({
               })}
             </span>
           </div>
-          <div className="flex h-4 overflow-hidden rounded-full bg-white/5">
+          <div className="flex h-5 overflow-hidden rounded-full bg-white/5">
             <div
-              className="flex items-center justify-center bg-gradient-to-r from-chung to-chung-bright font-score text-[10px] font-bold text-white"
+              className="flex items-center justify-center truncate bg-gradient-to-r from-chung to-chung-bright px-1 font-score text-[10px] font-bold text-white"
               style={{ width: '40%' }}
             >
               4.00
             </div>
             <div
-              className="flex items-center justify-center border-l border-obsidian/60 bg-gradient-to-r from-[#D99B1F] to-gold font-score text-[10px] font-bold text-obsidian"
+              className="flex items-center justify-center truncate border-l border-obsidian/60 bg-gradient-to-r from-[#D99B1F] to-gold px-1 font-score text-[10px] font-bold text-obsidian"
               style={{ width: '20%' }}
             >
-              {pick({ zh: '2.00 速度力量', en: '2.00 Speed', ko: '2.00 숙련도' })}
+              <span className="sm:hidden">2.0</span>
+              <span className="hidden sm:inline">
+                {pick({ zh: '2.00 速度力量', en: '2.00 Speed', ko: '2.00 숙련도' })}
+              </span>
             </div>
             <div
-              className="flex items-center justify-center border-l border-obsidian/60 bg-gradient-to-r from-gold to-gold-bright font-score text-[10px] font-bold text-obsidian"
+              className="flex items-center justify-center truncate border-l border-obsidian/60 bg-gradient-to-r from-gold to-gold-bright px-1 font-score text-[10px] font-bold text-obsidian"
               style={{ width: '20%' }}
             >
-              {pick({ zh: '2.00 节奏缓急', en: '2.00 Rhythm', ko: '2.00 리듬' })}
+              <span className="sm:hidden">2.0</span>
+              <span className="hidden sm:inline">
+                {pick({ zh: '2.00 节奏缓急', en: '2.00 Rhythm', ko: '2.00 리듬' })}
+              </span>
             </div>
             <div
-              className="flex items-center justify-center border-l border-obsidian/60 bg-gradient-to-r from-hong to-hong-bright font-score text-[10px] font-bold text-white"
+              className="flex items-center justify-center truncate border-l border-obsidian/60 bg-gradient-to-r from-hong to-hong-bright px-1 font-score text-[10px] font-bold text-white"
               style={{ width: '20%' }}
             >
-              {pick({ zh: '2.00 气势眼神', en: '2.00 Energy', ko: '2.00 기백' })}
+              <span className="sm:hidden">2.0</span>
+              <span className="hidden sm:inline">
+                {pick({ zh: '2.00 气势眼神', en: '2.00 Energy', ko: '2.00 기백' })}
+              </span>
             </div>
           </div>
         </div>
@@ -689,7 +698,7 @@ export const WtRulebookReference: React.FC<WtRulebookReferenceProps> = ({
       </section>
 
       {/* SECTION 4: Official Korean Referee Commands Audio Board */}
-      <section className="hud-card rounded-2xl p-6 sm:p-8">
+      <section className="hud-card rounded-2xl p-4 sm:p-8">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-jade">

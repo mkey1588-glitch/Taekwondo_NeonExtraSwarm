@@ -345,7 +345,7 @@ export const FormSelectorDrawer: React.FC<FormSelectorDrawerProps> = ({
               </span>
             </div>
 
-            <div className="relative flex-1 min-w-[200px] max-w-xs">
+            <div className="relative w-full sm:flex-1 sm:max-w-xs min-w-0">
               <Search className="w-3.5 h-3.5 text-[#A9B2C3] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"

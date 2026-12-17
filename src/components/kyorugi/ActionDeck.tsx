@@ -112,7 +112,7 @@ export function ActionDeck({
                   disabled={disabled || !canAfford}
                   onClick={() => onTriggerFootwork(fwId)}
                   title={`${lt(fw.name)} (${fw.hangul})`}
-                  className={`flex cursor-pointer flex-col items-center justify-between rounded-lg border px-1.5 py-1.5 text-center transition active:scale-95 disabled:opacity-40 ${
+                  className={`flex min-h-[38px] cursor-pointer flex-col items-center justify-between rounded-lg border px-1.5 py-1.5 text-center transition active:scale-95 disabled:opacity-40 ${
                     isActive
                       ? 'border-sky-400 bg-sky-500/25 text-white'
                       : isHighlighted
@@ -152,7 +152,7 @@ export function ActionDeck({
                     disabled={disabled || chung.stamina < fe.staminaCost}
                     onClick={() => onTriggerFeint(fId)}
                     title={`${lt(fe.name)} (${fe.hangul})`}
-                    className={`flex cursor-pointer flex-col items-center justify-between rounded-lg border px-1.5 py-1.5 text-center transition active:scale-95 disabled:opacity-40 ${
+                    className={`flex min-h-[38px] cursor-pointer flex-col items-center justify-between rounded-lg border px-1.5 py-1.5 text-center transition active:scale-95 disabled:opacity-40 ${
                       isActive
                         ? 'border-[#F0B93A] bg-[#F0B93A]/25 text-white'
                         : isHighlighted

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   Award,
+  Camera,
   CheckCircle2,
   ChevronRight,
   Compass,
@@ -45,6 +46,7 @@ export interface BeltProgressionLadderProps {
   onViewCertificate: (cert: SimsaCertificate) => void;
   onTrainPoomsae: (formId: string) => void;
   onTrainDrills: (beltId: BeltRankId) => void;
+  onOpenPoseCoach?: () => void;
 }
 
 export const BeltProgressionLadder: React.FC<BeltProgressionLadderProps> = ({
@@ -64,8 +66,9 @@ export const BeltProgressionLadder: React.FC<BeltProgressionLadderProps> = ({
   onViewCertificate,
   onTrainPoomsae,
   onTrainDrills,
+  onOpenPoseCoach,
 }) => {
-  const { locale, lt, pick, pickList } = useI18n();
+  const { locale, lt, pick, pickList, t } = useI18n();
   const [tierFilter, setTierFilter] = useState<'all' | 'geup' | 'dan'>('all');
 
   const currentOrder = BELT_ORDER.indexOf(currentBeltId);
@@ -180,7 +183,7 @@ export const BeltProgressionLadder: React.FC<BeltProgressionLadderProps> = ({
   return (
     <div className="grid gap-6 lg:grid-cols-12">
       {/* LEFT: Full Interactive 10-Geup + 9-Dan Belt Ladder */}
-      <div className="space-y-4 lg:col-span-7">
+      <div className="min-w-0 space-y-4 lg:col-span-7">
         {/* Tier Filter Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="inline-flex flex-wrap rounded-xl border border-white/10 bg-dojang-deep p-1">
@@ -219,7 +222,7 @@ export const BeltProgressionLadder: React.FC<BeltProgressionLadderProps> = ({
                   soundEngine.playUiClick();
                   setTierFilter(tab.id);
                 }}
-                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                className={`min-h-[38px] rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
                   tierFilter === tab.id
                     ? 'bg-gold text-obsidian shadow'
                     : 'text-hanji-muted hover:text-hanji'
@@ -356,8 +359,8 @@ export const BeltProgressionLadder: React.FC<BeltProgressionLadderProps> = ({
       </div>
 
       {/* RIGHT: Selected Belt Briefing & Simsa Readiness Panel */}
-      <div className="lg:col-span-5">
-        <div className="hud-card sticky top-24 overflow-hidden rounded-2xl p-6">
+      <div className="min-w-0 lg:col-span-5">
+        <div className="hud-card overflow-hidden rounded-2xl p-4 sm:p-6 lg:sticky lg:top-24">
           <div className="taegeuk-accent-bar absolute inset-x-0 top-0 h-1" />
 
           {/* Belt Title & Knotted Belt Showcase */}
@@ -744,6 +747,20 @@ export const BeltProgressionLadder: React.FC<BeltProgressionLadderProps> = ({
                   ko: '현재 착용 중인 국기원 공인 띠입니다.',
                 })}
               </p>
+            )}
+
+            {onOpenPoseCoach && (
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  onOpenPoseCoach();
+                }}
+                className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl border border-jade/35 bg-jade/10 px-4 py-2 text-xs font-bold text-jade transition hover:bg-jade/20 cursor-pointer"
+              >
+                <Camera className="h-4 w-4 shrink-0" />
+                <span>{t('poseCoach.simsaCta')}</span>
+              </button>
             )}
           </div>
         </div>

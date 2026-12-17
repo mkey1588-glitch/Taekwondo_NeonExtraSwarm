@@ -801,6 +801,51 @@ export interface AdaptiveHabitTelemetry {
 }
 
 /* -------------------------------------------------------------------------- */
+/*  v6.0 Browser-Local AI Webcam Pose Coach & Profile JSON Backup             */
+/* -------------------------------------------------------------------------- */
+
+export type PoseCoachTargetId =
+  | 'ap-kubi'
+  | 'dwit-kubi'
+  | 'juchum-seogi'
+  | 'ap-chagi'
+  | 'dollyeo-chagi'
+  | 'yeop-chagi'
+  | 'olgul-makgi'
+  | 'momtong-jireugi';
+
+export interface PoseLandmark2D {
+  x: number;
+  y: number;
+  z?: number;
+  visibility?: number;
+}
+
+export interface PoseCoachMetric {
+  key: string;
+  label: LocalizedText;
+  measuredDeg: number;
+  targetRange: string;
+  passed: boolean;
+}
+
+export interface PoseCoachEvaluation {
+  targetId: PoseCoachTargetId;
+  overallScore: number; // 0..100
+  status: 'excellent' | 'good' | 'adjust';
+  metrics: PoseCoachMetric[];
+  coachingTips: LocalizedText[];
+  timestamp: number;
+}
+
+export interface DojangProfileBackup {
+  schemaVersion: number;
+  exportedAt: string;
+  app: 'kukkiwon-academy';
+  state: DojangState;
+}
+
+/* -------------------------------------------------------------------------- */
 /*  Technique Codex, Palgwae Philosophy & Tenets                              */
 /* -------------------------------------------------------------------------- */
 
@@ -1006,6 +1051,7 @@ export interface DojangState {
   activeTournament: OlympicTournamentState | null;
   olympicMedals: MedalRecord[];
   worldRankingPoints: number;
+  bestPoseCoachScores: Record<string, number>;
   terminologyBestScore: number;
   audio: AudioSettings;
 }

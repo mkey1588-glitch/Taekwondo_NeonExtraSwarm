@@ -157,7 +157,7 @@ export const TechniqueDossierModal: React.FC<TechniqueDossierModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 sm:p-5 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-2.5 sm:p-5 backdrop-blur-md"
       role="dialog"
       aria-modal="true"
       aria-labelledby="technique-dossier-title"
@@ -165,23 +165,26 @@ export const TechniqueDossierModal: React.FC<TechniqueDossierModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="hud-card relative max-h-[94vh] w-full max-w-6xl overflow-y-auto rounded-2xl border border-gold/35 p-4 sm:p-6 lg:p-7">
+      <div className="hud-card relative max-h-[92dvh] w-full max-w-6xl overflow-y-auto overscroll-contain rounded-2xl border border-gold/35 p-4 sm:p-6 lg:p-7">
         <div className="taegeuk-accent-bar absolute inset-x-0 top-0 h-1 rounded-t-2xl" />
 
-        <button
-          type="button"
-          onClick={() => {
-            soundEngine.playUiClick();
-            onClose();
-          }}
-          className="absolute right-4 top-4 z-20 flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-hanji-muted transition hover:border-gold/45 hover:text-hanji cursor-pointer"
-          aria-label={t('common.close')}
-        >
-          <X className="h-5 w-5" />
-        </button>
+        {/* Sticky Close Row so close button is never clipped or scrolled away on mobile */}
+        <div className="sticky top-0 z-30 -mr-1 mb-1 flex justify-end pointer-events-none">
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playUiClick();
+              onClose();
+            }}
+            className="pointer-events-auto flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-[#0E1525]/95 text-hanji shadow-lg backdrop-blur transition hover:border-gold/50 hover:text-gold-bright cursor-pointer"
+            aria-label={t('common.close')}
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
 
         {/* HEADER ROW */}
-        <div className="mb-5 pr-12">
+        <div className="-mt-9 mb-5 pr-12">
           <div className="mb-2 flex flex-wrap items-center gap-2">
             {technique ? (
               <>
@@ -256,7 +259,7 @@ export const TechniqueDossierModal: React.FC<TechniqueDossierModalProps> = ({
 
         {/* DUAL-PANE SPLIT-SCREEN: LEFT 3D INTERACTIVE MOTION VIDEO | RIGHT OFFICIAL KUKKIWON VIDEO COMPARISON */}
         <div className="grid gap-5 lg:grid-cols-12">
-          <div className="lg:col-span-7">
+          <div className="min-w-0 lg:col-span-7">
             <TechniqueVideo3DPlayer
               techniqueId={activeSubjectId}
               comboSequence={
@@ -273,7 +276,7 @@ export const TechniqueDossierModal: React.FC<TechniqueDossierModalProps> = ({
             />
           </div>
 
-          <div className="lg:col-span-5">
+          <div className="min-w-0 lg:col-span-5">
             {resolvedVideo && (
               <KukkiwonVideoEmbed
                 video={resolvedVideo}

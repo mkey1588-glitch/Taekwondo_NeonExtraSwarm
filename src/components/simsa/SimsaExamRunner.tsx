@@ -652,9 +652,9 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
 
       {/* PHASE 0: CEREMONIAL BRIEFING */}
       {phase === 'briefing' && (
-        <div className="hud-card rounded-2xl p-6 sm:p-8">
-          <div className="grid items-center gap-8 lg:grid-cols-12">
-            <div className="space-y-4 lg:col-span-7">
+        <div className="hud-card rounded-2xl p-4 sm:p-8">
+          <div className="grid items-center gap-6 sm:gap-8 lg:grid-cols-12">
+            <div className="min-w-0 space-y-4 lg:col-span-7">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-gold/15 px-3 py-1 text-xs font-bold uppercase tracking-wider text-gold-bright">
                   <Gavel className="h-3.5 w-3.5" />
@@ -745,7 +745,7 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
               </div>
             </div>
 
-            <div className="space-y-4 lg:col-span-5">
+            <div className="min-w-0 space-y-4 lg:col-span-5">
               <div className="rounded-2xl border border-gold/25 bg-dojang-deep/90 p-5 text-center">
                 <BeltVisual
                   belt={targetBelt}
@@ -824,7 +824,7 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
 
       {/* STAGE 2A: INTERACTIVE POOMSAE STEP-ORDER VERIFICATION */}
       {phase === 'stage2-sequence' && requiredPoomsae && (
-        <div className="hud-card rounded-2xl p-6 sm:p-8">
+        <div className="hud-card rounded-2xl p-4 sm:p-8">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div>
               <span className="text-xs font-bold uppercase tracking-[0.2em] text-chung-bright">
@@ -1059,7 +1059,7 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
         phase === 'stage2-poomsae' ||
         phase === 'stage3-kyorugi') &&
         currentQuestion && (
-          <div className="hud-card rounded-2xl p-6 sm:p-8">
+          <div className="hud-card rounded-2xl p-4 sm:p-8">
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <span className="text-xs font-bold uppercase tracking-[0.2em] text-gold">
@@ -1175,7 +1175,7 @@ export const SimsaExamRunner: React.FC<SimsaExamRunnerProps> = ({
                     type="button"
                     disabled={selectedOptIdx !== null}
                     onClick={() => handleSelectOption(idx)}
-                    className={`flex items-center gap-3.5 rounded-xl border p-4 text-left transition ${style}`}
+                    className={`flex min-h-[48px] items-center gap-3.5 rounded-xl border p-3.5 sm:p-4 text-left transition cursor-pointer ${style}`}
                   >
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-white/5 font-score text-xs font-bold text-gold">
                       {String.fromCharCode(65 + idx)}

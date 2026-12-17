@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
+  Camera,
   Compass,
   Film,
   Filter,
@@ -278,16 +279,16 @@ export function CodexPage({
   ];
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl space-y-6 overflow-x-clip px-3.5 py-5 sm:px-6 sm:py-6 lg:px-8">
       {/* HERO HEADER BANNER */}
-      <header className="hud-card korean-lattice relative overflow-hidden rounded-2xl p-6 sm:p-8">
+      <header className="hud-card korean-lattice relative overflow-hidden rounded-2xl p-4 sm:p-8">
         <div className="taegeuk-accent-bar absolute inset-x-0 top-0 h-1" />
 
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-          <div>
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex items-center gap-2 rounded-full border border-chung/40 bg-chung/15 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.2em] text-chung-bright">
-                <Sparkles className="h-3.5 w-3.5" />
+              <div className="inline-flex items-center gap-2 rounded-full border border-chung/40 bg-chung/15 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.14em] sm:tracking-[0.2em] text-chung-bright">
+                <Sparkles className="h-3.5 w-3.5 shrink-0" />
                 <span>
                   {pick({
                     zh: '国技院 3D 动作视频与官方原片对照百科',
@@ -299,10 +300,10 @@ export function CodexPage({
               <KoreanTerm hangul="국기원 기술도감" romanization="Kukkiwon Gisul Dogam" size="xs" />
             </div>
 
-            <h1 className="mt-2 font-display-regal text-3xl font-black tracking-tight text-hanji sm:text-4xl">
+            <h1 className="mt-2 font-display-regal text-2xl font-black tracking-tight text-hanji sm:text-4xl">
               {t('codex.title')}
             </h1>
-            <p className="mt-1.5 max-w-2xl text-sm text-hanji-muted">
+            <p className="mt-1.5 max-w-2xl text-xs sm:text-sm text-hanji-muted">
               {pick({
                 zh: '告别静态平面图！全部 41 项基本技术与 9 大步法/3区格挡/14套腿法连招均配备实时 3D 骨骼慢动作示范视频与国技院官方教学原片同步对照，点击任意韩语徽章即时朗读发音。',
                 en: 'Every technique across all 41 basic arts plus 9 footworks, 3-zone blocks & 14 combos features live 360° 3D slow-motion demonstration videos paired side-by-side with official Kukkiwon instructional videos.',
@@ -313,7 +314,7 @@ export function CodexPage({
 
           {/* Mastery & Blitz KPI Strip */}
           <div className="flex flex-wrap items-center gap-3">
-            <div className="min-w-[180px] rounded-xl border border-white/10 bg-dojang-deep/90 px-4 py-3">
+            <div className="min-w-0 flex-1 sm:flex-none sm:min-w-[180px] rounded-xl border border-white/10 bg-dojang-deep/90 px-4 py-3">
               <div className="flex items-center justify-between text-[11px]">
                 <span className="uppercase tracking-wider text-hanji-muted">
                   {pick({ zh: '图鉴掌握率', en: 'Codex Mastery', ko: '도감 숙달도' })}
@@ -343,35 +344,49 @@ export function CodexPage({
 
         {/* Sub-Navigation Tabs */}
         <nav
-          className="mt-6 flex flex-wrap gap-2 border-t border-white/10 pt-5"
+          className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-4"
           aria-label="Codex sections"
         >
-          {tabs.map((tab) => {
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => {
-                  soundEngine.playUiClick();
-                  setActiveTab(tab.id);
-                }}
-                className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-bold transition sm:text-sm cursor-pointer ${
-                  active
-                    ? 'border-gold bg-gold/15 text-gold-bright shadow-[0_0_20px_-8px_rgba(240,185,58,0.55)]'
-                    : 'border-white/10 bg-dojang-deep/75 text-hanji-muted hover:border-white/25 hover:text-hanji'
-                }`}
-              >
-                {tab.icon}
-                <span>{tab.label}</span>
-                {locale !== 'ko' && (
-                  <span className="hidden font-korean text-[11px] opacity-75 xl:inline">
-                    {tab.ko}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+          <div className="flex flex-wrap gap-2">
+            {tabs.map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    setActiveTab(tab.id);
+                  }}
+                  className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold transition sm:text-sm cursor-pointer ${
+                    active
+                      ? 'border-gold bg-gold/15 text-gold-bright shadow-[0_0_20px_-8px_rgba(240,185,58,0.55)]'
+                      : 'border-white/10 bg-dojang-deep/75 text-hanji-muted hover:border-white/25 hover:text-hanji'
+                  }`}
+                >
+                  {tab.icon}
+                  <span>{tab.label}</span>
+                  {locale !== 'ko' && (
+                    <span className="hidden font-korean text-[11px] opacity-75 xl:inline">
+                      {tab.ko}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playClapper();
+              onNavigate('poomsae', { tab: 'coach' });
+            }}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-jade/40 bg-jade/12 px-3.5 py-2 text-xs font-bold text-jade transition hover:bg-jade/20 cursor-pointer"
+          >
+            <Camera className="h-3.5 w-3.5 shrink-0" />
+            <span>{t('poomsae.modeCoach')}</span>
+          </button>
         </nav>
       </header>
 
@@ -404,7 +419,7 @@ export function CodexPage({
                           soundEngine.playUiClick();
                           setFeaturedTechId(item.id);
                         }}
-                        className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
+                        className={`min-h-[36px] rounded-lg border px-2.5 py-1.5 text-xs font-bold transition cursor-pointer ${
                           active
                             ? 'border-gold bg-gold/20 text-gold-bright'
                             : 'border-white/10 bg-dojang-deep text-hanji-muted hover:border-white/25 hover:text-hanji'
@@ -423,7 +438,7 @@ export function CodexPage({
 
               <div className="grid gap-5 lg:grid-cols-12">
                 {/* Left: Live 3D Player (yields WebGL cleanly while full modal is open) */}
-                <div className="lg:col-span-7">
+                <div className="min-w-0 lg:col-span-7">
                   {!isStudioModalOpen ? (
                     <TechniqueVideo3DPlayer
                       techniqueId={featuredTech.id}
@@ -445,7 +460,7 @@ export function CodexPage({
                 </div>
 
                 {/* Right: Official Kukkiwon Video Reference Synchronized to 3D Stage */}
-                <div className="flex flex-col justify-between gap-3 lg:col-span-5">
+                <div className="flex min-w-0 flex-col justify-between gap-3 lg:col-span-5">
                   <KukkiwonVideoEmbed
                     video={
                       featuredTech.kukkiwonVideo ??
@@ -508,7 +523,7 @@ export function CodexPage({
                         soundEngine.playUiClick();
                         setBeltTier(tier.id);
                       }}
-                      className={`rounded-lg px-2.5 py-1 font-bold transition cursor-pointer ${
+                      className={`min-h-[36px] rounded-lg px-2.5 py-1.5 font-bold transition cursor-pointer ${
                         beltTier === tier.id
                           ? 'bg-chung text-white'
                           : 'text-hanji-muted hover:text-hanji'
@@ -534,7 +549,7 @@ export function CodexPage({
                         soundEngine.playUiClick();
                         setMasteryFilter(mf.id);
                       }}
-                      className={`rounded-lg px-2.5 py-1 font-bold transition cursor-pointer ${
+                      className={`min-h-[36px] rounded-lg px-2.5 py-1.5 font-bold transition cursor-pointer ${
                         masteryFilter === mf.id
                           ? 'bg-jade/20 text-jade'
                           : 'text-hanji-muted hover:text-hanji'
@@ -558,7 +573,7 @@ export function CodexPage({
                   soundEngine.playUiClick();
                   setSelectedCategory('all');
                 }}
-                className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                className={`min-h-[38px] rounded-lg border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
                   selectedCategory === 'all'
                     ? 'border-gold bg-gold/15 text-gold-bright'
                     : 'border-white/10 bg-dojang-deep text-hanji-muted hover:text-hanji'
@@ -582,7 +597,7 @@ export function CodexPage({
                       soundEngine.playUiClick();
                       setSelectedCategory(cat.id);
                     }}
-                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                    className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
                       active
                         ? 'border-gold bg-gold/15 text-gold-bright'
                         : 'border-white/10 bg-dojang-deep text-hanji-muted hover:border-white/25 hover:text-hanji'

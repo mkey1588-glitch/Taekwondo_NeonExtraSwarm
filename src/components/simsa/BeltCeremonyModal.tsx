@@ -305,7 +305,7 @@ export const BeltCeremonyModal: React.FC<BeltCeremonyModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-2.5 sm:p-4 backdrop-blur-md"
       role="dialog"
       aria-modal="true"
       aria-labelledby="ceremony-title"
@@ -313,23 +313,25 @@ export const BeltCeremonyModal: React.FC<BeltCeremonyModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="hud-card relative max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-gold/45 p-5 sm:p-8">
+      <div className="hud-card relative max-h-[92dvh] w-full max-w-4xl overflow-y-auto overscroll-contain rounded-2xl border border-gold/45 p-4 sm:p-8">
         <div className="taegeuk-accent-bar absolute inset-x-0 top-0 h-1.5 rounded-t-2xl" />
 
-        <button
-          type="button"
-          onClick={() => {
-            soundEngine.playUiClick();
-            onClose();
-          }}
-          className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-hanji-muted transition hover:border-gold/45 hover:text-hanji"
-          aria-label={t('common.close')}
-        >
-          <X className="h-5 w-5" />
-        </button>
+        <div className="sticky top-0 z-30 -mr-1 mb-1 flex justify-end pointer-events-none">
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playUiClick();
+              onClose();
+            }}
+            className="pointer-events-auto flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-[#0E1525]/95 text-hanji shadow-lg backdrop-blur transition hover:border-gold/50 hover:text-gold-bright cursor-pointer"
+            aria-label={t('common.close')}
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
 
         {/* Celebration Header */}
-        <div className="mb-6 text-center">
+        <div className="-mt-8 mb-6 px-8 text-center">
           <div className="mx-auto mb-2 inline-flex items-center gap-2 rounded-full border border-gold/45 bg-gold/15 px-3.5 py-1 text-xs font-bold uppercase tracking-[0.2em] text-gold-bright">
             <Sparkles className="h-3.5 w-3.5" />
             <span>
@@ -395,13 +397,13 @@ export const BeltCeremonyModal: React.FC<BeltCeremonyModalProps> = ({
         </div>
 
         {/* Kukkiwon-Inspired Digital Certificate (Hanji Paper Styling) */}
-        <div className="relative overflow-hidden rounded-xl border-4 border-[#111722] bg-[#FAF5E8] p-1.5 text-[#111722] shadow-[0_24px_60px_rgba(0,0,0,0.75)]">
-          <div className="relative rounded-lg border-2 border-[#C99420] px-5 py-6 sm:px-10 sm:py-8">
+        <div className="relative overflow-hidden rounded-xl border-4 border-[#111722] bg-[#FAF5E8] p-1 sm:p-1.5 text-[#111722] shadow-[0_24px_60px_rgba(0,0,0,0.75)]">
+          <div className="relative rounded-lg border-2 border-[#C99420] px-3.5 py-5 sm:px-10 sm:py-8">
             <div className="pointer-events-none absolute inset-2 rounded border border-[#C99420]/40" />
 
             <svg
               viewBox="0 0 100 100"
-              className="pointer-events-none absolute left-1/2 top-1/2 h-56 w-56 -translate-x-1/2 -translate-y-1/2 opacity-[0.06]"
+              className="pointer-events-none absolute left-1/2 top-1/2 h-48 w-48 sm:h-56 sm:w-56 -translate-x-1/2 -translate-y-1/2 opacity-[0.06]"
               aria-hidden="true"
             >
               <circle cx="50" cy="50" r="46" fill="#1E6BFF" />
@@ -410,19 +412,19 @@ export const BeltCeremonyModal: React.FC<BeltCeremonyModalProps> = ({
               <circle cx="73" cy="50" r="23" fill="#1E6BFF" />
             </svg>
 
-            <div className="relative flex flex-wrap items-center justify-between gap-2 font-score text-[11px] font-semibold text-[#556070]">
+            <div className="relative flex flex-wrap items-center justify-between gap-2 font-score text-[10px] sm:text-[11px] font-semibold text-[#556070]">
               <span>NO. {certificate.certificateNo}</span>
               <span className="uppercase">{formattedDate}</span>
             </div>
 
             <div className="relative mt-4 text-center">
-              <p className="font-korean text-sm font-bold tracking-[0.35em] text-[#B37E14] sm:text-base">
+              <p className="font-korean text-xs font-bold tracking-[0.16em] text-[#B37E14] sm:text-base sm:tracking-[0.35em]">
                 {isDan ? '국기원 승단 합격증 · 단증' : '국기원 승급 합격증 · 급증'}
               </p>
-              <h3 className="mt-1 font-display-regal text-xl font-black tracking-wide text-[#0E131D] sm:text-3xl">
+              <h3 className="mt-1 font-display-regal text-lg font-black tracking-wide text-[#0E131D] sm:text-3xl">
                 {t('simsa.certHeader')}
               </h3>
-              <div className="mx-auto mt-3 h-0.5 w-48 bg-gradient-to-r from-[#1E6BFF] via-[#C99420] to-[#E63946]" />
+              <div className="mx-auto mt-3 h-0.5 w-36 sm:w-48 bg-gradient-to-r from-[#1E6BFF] via-[#C99420] to-[#E63946]" />
             </div>
 
             {/* Recipient Name (Editable) */}
@@ -502,12 +504,12 @@ export const BeltCeremonyModal: React.FC<BeltCeremonyModalProps> = ({
             </div>
 
             {/* Signatures & Crimson Korean Seal (도장) */}
-            <div className="relative mt-7 grid grid-cols-3 items-end gap-4 pt-2 text-center">
-              <div>
-                <div className="mx-auto w-32 border-b border-[#334155]/70 pb-1 font-display-regal text-xs italic text-[#1E293B]">
+            <div className="relative mt-6 grid grid-cols-3 items-end gap-2 sm:gap-4 pt-2 text-center">
+              <div className="min-w-0">
+                <div className="mx-auto w-full max-w-[128px] truncate border-b border-[#334155]/70 pb-1 font-display-regal text-[10px] sm:text-xs italic text-[#1E293B]">
                   {pick({ zh: '首席评审官', en: 'Kukkiwon Chief Judge', ko: '수석 심사위원장' })}
                 </div>
-                <p className="mt-1 text-[10px] font-bold uppercase tracking-wider text-[#4B5563]">
+                <p className="mt-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-[#4B5563]">
                   Chief Examiner
                 </p>
               </div>
@@ -515,7 +517,7 @@ export const BeltCeremonyModal: React.FC<BeltCeremonyModalProps> = ({
               <div className="flex flex-col items-center">
                 <svg
                   viewBox="0 0 84 84"
-                  className="h-16 w-16 select-none"
+                  className="h-12 w-12 sm:h-16 sm:w-16 select-none"
                   role="img"
                   aria-label="Crimson Kukkiwon Korean stamp seal"
                 >
@@ -566,11 +568,11 @@ export const BeltCeremonyModal: React.FC<BeltCeremonyModalProps> = ({
                 </svg>
               </div>
 
-              <div>
-                <div className="mx-auto w-32 border-b border-[#334155]/70 pb-1 font-display-regal text-xs italic text-[#1E293B]">
+              <div className="min-w-0">
+                <div className="mx-auto w-full max-w-[128px] truncate border-b border-[#334155]/70 pb-1 font-display-regal text-[10px] sm:text-xs italic text-[#1E293B]">
                   {pick({ zh: '国技院新道馆', en: 'Neo-Dojang Academy', ko: '국기원 네오 도장' })}
                 </div>
-                <p className="mt-1 text-[10px] font-bold uppercase tracking-wider text-[#4B5563]">
+                <p className="mt-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-[#4B5563]">
                   Simsa Committee
                 </p>
               </div>

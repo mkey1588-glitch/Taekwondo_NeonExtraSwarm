@@ -10,6 +10,7 @@ import {
   GraduationCap,
   Move3d,
   PlayCircle,
+  ScanFace,
   Shirt,
   Swords,
 } from 'lucide-react';
@@ -39,17 +40,19 @@ import {
 } from '../components/poomsae/ExecutionGamePanel';
 import { RefereeEyePanel } from '../components/poomsae/RefereeEyePanel';
 import { ScorecardModal } from '../components/poomsae/ScorecardModal';
+import { WebcamPoseCoachPanel } from '../components/poomsae/WebcamPoseCoachPanel';
 import {
   POOMSAE_UI,
   type PoomsaeCameraPreset,
   getBeltShortLabel,
 } from '../components/poomsae/poomsaeCopy';
 
-type ArenaMode = 'study' | 'execute' | 'referee';
+type ArenaMode = 'study' | 'execute' | 'referee' | 'coach';
 
 function normalizeInitialTab(tab?: string): ArenaMode {
   if (tab === 'execute' || tab === 'game' || tab === 'sequencer') return 'execute';
   if (tab === 'referee' || tab === 'judge') return 'referee';
+  if (tab === 'coach' || tab === 'pose-coach' || tab === 'camera') return 'coach';
   return 'study';
 }
 
@@ -369,23 +372,23 @@ export function PoomsaeArena({
   ];
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-4">
-      {/* Top Arena Header & 3-Mode Selector */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-[#F0B93A] flex-wrap">
+    <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-5 space-y-4 overflow-x-clip">
+      {/* Top Arena Header & 4-Mode Selector */}
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-[#F0B93A] flex-wrap">
             <span>{ui.studioEyebrow}</span>
             <span className="text-white/25">•</span>
             <KoreanTerm hangul="품새" romanization="Poomsae" size="xs" variant="inline" />
           </div>
-          <h1 className="font-display-regal text-2xl sm:text-3xl font-bold text-[#F5F2EB] tracking-tight">
+          <h1 className="font-display-regal text-xl sm:text-3xl font-bold text-[#F5F2EB] tracking-tight">
             {t('poomsae.title')}
           </h1>
         </div>
 
-        {/* 3 Interactive Modes + Kukkiwon Official Video Reference Toggle */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl glass-panel border border-white/10">
+        {/* 4 Interactive Modes + Kukkiwon Official Video Reference Toggle */}
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 p-1.5 rounded-2xl glass-panel border border-white/10">
             {(
               [
                 {
@@ -406,6 +409,12 @@ export function PoomsaeArena({
                   sub: ui.modeRefereeSub,
                   icon: Gavel,
                 },
+                {
+                  id: 'coach',
+                  label: t('poomsae.modeCoach'),
+                  sub: locale === 'zh' ? '摄像头AI纠错' : locale === 'ko' ? 'AI 카메라 코치' : 'Local AI Coach',
+                  icon: ScanFace,
+                },
               ] as const
             ).map((tab) => {
               const Icon = tab.icon;
@@ -419,16 +428,26 @@ export function PoomsaeArena({
                     soundEngine.playUiClick();
                     setMode(tab.id);
                   }}
-                  className={`flex items-center gap-2 px-3.5 py-2 rounded-xl transition-all cursor-pointer ${
+                  className={`flex items-center gap-2 px-2.5 sm:px-3.5 py-2 rounded-xl transition-all cursor-pointer min-w-0 ${
                     active
-                      ? 'bg-gradient-to-r from-[#1E6BFF] to-[#2B7BFF] text-white shadow-[0_0_20px_-4px_rgba(30,107,255,0.7)]'
+                      ? tab.id === 'coach'
+                        ? 'bg-gradient-to-r from-[#22C58B] to-[#10B981] text-[#090C12] shadow-[0_0_20px_-4px_rgba(34,197,139,0.65)]'
+                        : 'bg-gradient-to-r from-[#1E6BFF] to-[#2B7BFF] text-white shadow-[0_0_20px_-4px_rgba(30,107,255,0.7)]'
                       : 'text-[#A9B2C3] hover:text-[#F5F2EB] hover:bg-white/[0.04]'
                   }`}
                 >
                   <Icon className="w-4 h-4 shrink-0" />
-                  <div className="text-left leading-tight">
-                    <div className="text-xs font-bold">{tab.label}</div>
-                    <div className={`text-[10px] ${active ? 'text-blue-100' : 'text-[#A9B2C3]/75'}`}>
+                  <div className="text-left leading-tight min-w-0">
+                    <div className="text-xs font-bold truncate">{tab.label}</div>
+                    <div
+                      className={`text-[10px] truncate ${
+                        active
+                          ? tab.id === 'coach'
+                            ? 'text-[#090C12]/80 font-semibold'
+                            : 'text-blue-100'
+                          : 'text-[#A9B2C3]/75'
+                      }`}
+                    >
                       {tab.sub}
                     </div>
                   </div>
@@ -437,50 +456,57 @@ export function PoomsaeArena({
             })}
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              soundEngine.unlockAudio();
-              soundEngine.playUiClick();
-              setShowKukkiwonRef((prev) => !prev);
-            }}
-            aria-pressed={showKukkiwonRef}
-            className={`inline-flex items-center gap-2 px-3.5 py-2.5 rounded-2xl border text-xs font-bold transition-all cursor-pointer ${
-              showKukkiwonRef
-                ? 'bg-gradient-to-r from-[#E63946]/25 to-[#F0B93A]/20 border-[#F0B93A]/70 text-[#FFD466] shadow-[0_0_22px_-6px_rgba(240,185,58,0.55)]'
-                : 'glass-panel border-white/15 text-[#F5F2EB] hover:border-[#F0B93A]/50 hover:text-[#FFD466]'
-            }`}
-          >
-            <Film className="w-4 h-4 text-[#E63946]" />
-            <span>{t('poomsae.kukkiwonRefToggle')}</span>
-          </button>
+          {mode !== 'coach' && (
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.unlockAudio();
+                soundEngine.playUiClick();
+                setShowKukkiwonRef((prev) => !prev);
+              }}
+              aria-pressed={showKukkiwonRef}
+              className={`inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-2xl border text-xs font-bold transition-all cursor-pointer ${
+                showKukkiwonRef
+                  ? 'bg-gradient-to-r from-[#E63946]/25 to-[#F0B93A]/20 border-[#F0B93A]/70 text-[#FFD466] shadow-[0_0_22px_-6px_rgba(240,185,58,0.55)]'
+                  : 'glass-panel border-white/15 text-[#F5F2EB] hover:border-[#F0B93A]/50 hover:text-[#FFD466]'
+              }`}
+            >
+              <Film className="w-4 h-4 text-[#E63946] shrink-0" />
+              <span>{t('poomsae.kukkiwonRefToggle')}</span>
+            </button>
+          )}
         </div>
       </div>
 
-      {/* 17-Form Kukkiwon Library Selector Drawer */}
-      <FormSelectorDrawer
-        forms={POOMSAE_LIST}
-        selectedFormId={activeForm.id}
-        poomsaeRecords={state.poomsaeRecords}
-        onSelectForm={(formId) => {
-          soundEngine.playUiClick();
-          setSelectedFormId(formId);
-        }}
-        isOpen={drawerOpen}
-        onToggleOpen={() => {
-          soundEngine.playUiClick();
-          setDrawerOpen((o) => !o);
-        }}
-      />
+      {/* Mode 4: Browser-Local AI Webcam Pose Coach Studio */}
+      {mode === 'coach' ? (
+        <WebcamPoseCoachPanel />
+      ) : (
+        <>
+          {/* 17-Form Kukkiwon Library Selector Drawer */}
+          <FormSelectorDrawer
+            forms={POOMSAE_LIST}
+            selectedFormId={activeForm.id}
+            poomsaeRecords={state.poomsaeRecords}
+            onSelectForm={(formId) => {
+              soundEngine.playUiClick();
+              setSelectedFormId(formId);
+            }}
+            isOpen={drawerOpen}
+            onToggleOpen={() => {
+              soundEngine.playUiClick();
+              setDrawerOpen((o) => !o);
+            }}
+          />
 
-      {/* Primary Stage: TRUE 3D Kukkiwon Dojang Canvas + (Official Kukkiwon Video Comparison OR Yeonmuseon Sidebar) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        {/* True 3D Three.js Articulated Dobok Viewport */}
-        <div
-          className={`${
-            showKukkiwonRef ? 'lg:col-span-7' : 'lg:col-span-8 xl:col-span-9'
-          } relative rounded-2xl border border-white/12 bg-[#090D16] overflow-hidden shadow-2xl h-[410px] sm:h-[470px] lg:h-[520px]`}
-        >
+          {/* Primary Stage: TRUE 3D Kukkiwon Dojang Canvas + (Official Kukkiwon Video Comparison OR Yeonmuseon Sidebar) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+            {/* True 3D Three.js Articulated Dobok Viewport */}
+            <div
+              className={`${
+                showKukkiwonRef ? 'lg:col-span-7' : 'lg:col-span-8 xl:col-span-9'
+              } relative rounded-2xl border border-white/12 bg-[#090D16] overflow-hidden shadow-2xl h-[350px] sm:h-[460px] lg:h-[520px]`}
+            >
           {currentStep && (
             <PoomsaeCanvas
               form={activeForm}
@@ -534,7 +560,7 @@ export function PoomsaeArena({
           </div>
 
           {/* Bottom-Left Dobok Belt Source Toggle */}
-          <div className="absolute bottom-3 left-3 flex flex-wrap items-center gap-1.5">
+          <div className="absolute bottom-2.5 left-2.5 hidden sm:flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => {
@@ -553,14 +579,14 @@ export function PoomsaeArena({
           </div>
 
           {/* Bottom-Right 3D Camera Presets + Biomechanics Overlay */}
-          <div className="absolute bottom-3 right-3 flex flex-wrap items-center justify-end gap-1.5 max-w-[65%]">
+          <div className="absolute bottom-2.5 right-2.5 left-2.5 sm:left-auto flex flex-wrap items-center justify-between sm:justify-end gap-1.5 sm:max-w-[65%]">
             <button
               type="button"
               onClick={() => {
                 soundEngine.playUiClick();
                 setShowBiomechanics((v) => !v);
               }}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl backdrop-blur-md border text-[11px] font-semibold transition-all cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-xl backdrop-blur-md border text-[10px] sm:text-[11px] font-semibold transition-all cursor-pointer ${
                 showBiomechanics
                   ? 'bg-[#22C58B]/25 border-[#22C58B]/60 text-[#6EE7B7]'
                   : 'bg-[#090C12]/84 hover:bg-[#111722] border-white/15 text-[#A9B2C3] hover:text-white'
@@ -570,8 +596,8 @@ export function PoomsaeArena({
               <span className="hidden sm:inline">{t('poomsae.bioOverlay')}</span>
             </button>
 
-            <div className="flex items-center gap-0.5 p-0.5 rounded-xl bg-[#090C12]/84 backdrop-blur-md border border-white/15">
-              <Camera className="w-3.5 h-3.5 text-[#F0B93A] mx-1 hidden md:block" />
+            <div className="flex items-center gap-0.5 p-0.5 rounded-xl bg-[#090C12]/84 backdrop-blur-md border border-white/15 max-w-full overflow-x-auto no-scrollbar">
+              <Camera className="w-3.5 h-3.5 text-[#F0B93A] mx-1 hidden md:block shrink-0" />
               {cameraPresets.map((cam) => (
                 <button
                   key={cam.id}
@@ -580,7 +606,7 @@ export function PoomsaeArena({
                     soundEngine.playUiClick();
                     setCameraPreset(cam.id);
                   }}
-                  className={`px-2 py-1 rounded-lg text-[10px] font-semibold transition-all cursor-pointer ${
+                  className={`px-1.5 sm:px-2 py-1 rounded-lg text-[10px] font-semibold transition-all cursor-pointer shrink-0 ${
                     cameraPreset === cam.id
                       ? 'bg-[#F0B93A] text-[#090C12]'
                       : 'text-[#A9B2C3] hover:text-white'
@@ -592,7 +618,7 @@ export function PoomsaeArena({
             </div>
 
             {currentStep?.isKihap && mode !== 'referee' && (
-              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-[#F0B93A]/20 backdrop-blur-md border border-[#F0B93A]/55 text-[#F0B93A] font-korean text-[11px] font-extrabold">
+              <span className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-[#F0B93A]/20 backdrop-blur-md border border-[#F0B93A]/55 text-[#F0B93A] font-korean text-[11px] font-extrabold">
                 <Flame className="w-3.5 h-3.5" />
                 <span>기합</span>
               </span>
@@ -825,6 +851,8 @@ export function PoomsaeArena({
           onStepStatusUpdate={setStepStatuses}
           onRecordJudgeCall={handleRecordJudgeCall}
         />
+      )}
+        </>
       )}
 
       {/* Official WT Judges Scorecard Modal (Mode 2 Finish) */}

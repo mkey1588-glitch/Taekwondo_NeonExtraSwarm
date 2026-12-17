@@ -1,11 +1,13 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Award,
   BookOpen,
+  Camera,
   Check,
   CheckCircle2,
   Compass,
+  Download,
   Dumbbell,
   Edit3,
   Film,
@@ -13,11 +15,13 @@ import {
   Medal,
   Play,
   Shield,
+  Smartphone,
   Sparkles,
   Star,
   Swords,
   Target,
   Trophy,
+  Upload,
   Volume2,
 } from 'lucide-react';
 import type { DailyQuest, PageProps } from '../types/taekwondo';
@@ -35,6 +39,10 @@ import { soundEngine } from '../audio/soundEngine';
 import { useI18n } from '../i18n';
 import { BeltBadge } from '../components/layout/BeltBadge';
 import { KoreanTerm } from '../components/common/KoreanTerm';
+import {
+  downloadJsonFile,
+  usePwaInstall,
+} from '../components/layout/usePwaInstall';
 
 const FEATURED_FORM_IDS = [
   'taegeuk-1',
@@ -87,14 +95,22 @@ export function DojangHub({ onNavigate }: PageProps) {
     xpProgressPercent,
     completeDailyQuest,
     setPlayerName,
+    exportProfileJson,
+    importProfileJson,
   } = useDojangStore();
 
   const { locale, t, pick } = useI18n();
+  const { isInstalled, triggerInstall } = usePwaInstall();
 
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState(state.playerName);
   const [saluteActive, setSaluteActive] = useState(false);
   const [beltTrackTier, setBeltTrackTier] = useState<'geup' | 'dan'>('geup');
+  const [backupToast, setBackupToast] = useState<{
+    kind: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+  const hubFileInputRef = useRef<HTMLInputElement>(null);
 
   const currentBeltData = getBeltById(state.currentBeltId);
   const recommendedFormId =
@@ -257,6 +273,67 @@ export function DojangHub({ onNavigate }: PageProps) {
     }
   };
 
+  const handleHubExport = () => {
+    soundEngine.unlockAudio();
+    soundEngine.playSuccess();
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    downloadJsonFile(
+      `kukkiwon-dojang-backup-${dateStamp}.json`,
+      exportProfileJson()
+    );
+    setBackupToast({ kind: 'ok', text: t('backup.exportDone') });
+  };
+
+  const handleHubImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const raw = await file.text();
+      const res = importProfileJson(raw);
+      if (res.ok && res.importedBelt) {
+        soundEngine.playSuccess();
+        const b = BELT_VISUALS[res.importedBelt];
+        const beltStr =
+          locale === 'zh'
+            ? `${b.shortNameZh} ${b.chineseName}`
+            : locale === 'ko'
+              ? b.koreanName
+              : b.shortName;
+        setBackupToast({
+          kind: 'ok',
+          text: t('backup.importDone', {
+            belt: beltStr,
+            xp: res.importedXP ?? 0,
+          }),
+        });
+      } else {
+        soundEngine.playError();
+        setBackupToast({
+          kind: 'err',
+          text: t('backup.importError', { reason: res.error ?? 'Invalid' }),
+        });
+      }
+    } catch {
+      soundEngine.playError();
+      setBackupToast({
+        kind: 'err',
+        text: t('backup.importError', { reason: 'Read error' }),
+      });
+    }
+  };
+
+  const handleHubInstallPwa = async () => {
+    soundEngine.unlockAudio();
+    soundEngine.playUiClick();
+    const outcome = await triggerInstall();
+    if (outcome === 'manual') {
+      setBackupToast({ kind: 'ok', text: t('pwa.manualHint') });
+    } else if (outcome === 'accepted') {
+      setBackupToast({ kind: 'ok', text: t('pwa.installed') });
+    }
+  };
+
   const radarCx = 135;
   const radarCy = 128;
   const radarR = 84;
@@ -289,7 +366,7 @@ export function DojangHub({ onNavigate }: PageProps) {
         <div className="absolute inset-0 bg-gradient-to-r from-[#090C12]/95 via-[#090C12]/74 to-[#090C12]/35 pointer-events-none" />
         <div className="absolute inset-0 bg-gradient-to-t from-[#090C12] via-transparent to-transparent opacity-80 pointer-events-none" />
 
-        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 p-6 sm:p-8 lg:p-10 items-center">
+        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 p-4 sm:p-8 lg:p-10 items-center">
           {/* Left Hero Copy & Mission Launch */}
           <div className="lg:col-span-7 space-y-5">
             <div className="flex flex-wrap items-center gap-2.5">
@@ -315,7 +392,7 @@ export function DojangHub({ onNavigate }: PageProps) {
               <p className="text-sm text-[#4C8DFF] font-medium tracking-wide mb-1">
                 {t('hub.koHeader')}
               </p>
-              <h1 className="font-display-regal text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-[#F5F2EB] leading-[1.12]">
+              <h1 className="font-display-regal text-2xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-[#F5F2EB] leading-[1.12]">
                 {t('hub.heroTitleStart')}{' '}
                 <span className="bg-gradient-to-r from-[#4C8DFF] via-[#F5F2EB] to-[#FF5A67] bg-clip-text text-transparent">
                   {t('hub.heroTitleAccent')}
@@ -738,9 +815,9 @@ export function DojangHub({ onNavigate }: PageProps) {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <div className="flex flex-wrap items-center gap-3">
             {/* Gold / Silver / Bronze Medal Counters */}
-            <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#090C12]/70 px-3.5 py-2">
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-[#090C12]/70 px-3 py-2 max-w-full">
               <div
                 className="flex items-center gap-1.5 pr-2.5 border-r border-white/10"
                 title={t('tournament.medalGold')}
@@ -1082,7 +1159,19 @@ export function DojangHub({ onNavigate }: PageProps) {
               </p>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.unlockAudio();
+                soundEngine.playUiClick();
+                onNavigate('poomsae', { tab: 'coach' });
+              }}
+              className="inline-flex items-center gap-2 rounded-xl border border-[#F0B93A]/45 bg-[#F0B93A]/12 px-4 py-2.5 text-xs font-semibold text-[#FFD466] hover:bg-[#F0B93A]/22 transition-all cursor-pointer"
+            >
+              <Camera className="h-4 w-4" />
+              <span>{t('poomsae.modeCoach')}</span>
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -1507,6 +1596,74 @@ export function DojangHub({ onNavigate }: PageProps) {
               </div>
             );
           })}
+        </div>
+      </section>
+
+      {/* =================================================================== */}
+      {/* 6. LOCAL PROFILE BACKUP (.JSON) & OFFLINE PWA DOJANG APP            */}
+      {/* =================================================================== */}
+      <section className="hud-card rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-white/10">
+        <div className="flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#F0B93A]/35 bg-[#F0B93A]/10 text-[#FFD466]">
+            <Smartphone className="h-5 w-5" />
+          </div>
+          <div className="space-y-0.5">
+            <h2 className="text-sm font-bold text-[#F5F2EB]">
+              {t('backup.sectionTitle')}
+            </h2>
+            <p className="text-xs text-[#A9B2C3]">
+              {t('poseCoach.privacyBadge')}
+            </p>
+            {backupToast && (
+              <div
+                className={`mt-2 inline-block rounded-lg px-2.5 py-1 text-xs font-medium ${
+                  backupToast.kind === 'ok'
+                    ? 'bg-[#22C58B]/15 border border-[#22C58B]/35 text-[#5CE1B1]'
+                    : 'bg-[#E63946]/15 border border-[#E63946]/35 text-[#FF9BA3]'
+                }`}
+              >
+                {backupToast.text}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <input
+          ref={hubFileInputRef}
+          type="file"
+          accept=".json,application/json"
+          onChange={handleHubImport}
+          className="hidden"
+          aria-hidden="true"
+        />
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleHubExport}
+            className="inline-flex min-h-[38px] items-center gap-2 rounded-xl border border-[#1E6BFF]/40 bg-[#1E6BFF]/12 px-3.5 py-2 text-xs font-semibold text-[#9EC5FF] hover:bg-[#1E6BFF]/22 transition-colors cursor-pointer"
+          >
+            <Download className="h-4 w-4" />
+            <span>{t('backup.exportBtn')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => hubFileInputRef.current?.click()}
+            className="inline-flex min-h-[38px] items-center gap-2 rounded-xl border border-[#22C58B]/40 bg-[#22C58B]/12 px-3.5 py-2 text-xs font-semibold text-[#5CE1B1] hover:bg-[#22C58B]/22 transition-colors cursor-pointer"
+          >
+            <Upload className="h-4 w-4" />
+            <span>{t('backup.importBtn')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleHubInstallPwa}
+            className="inline-flex min-h-[38px] items-center gap-2 rounded-xl border border-[#F0B93A]/45 bg-[#F0B93A]/15 px-3.5 py-2 text-xs font-semibold text-[#FFD466] hover:bg-[#F0B93A]/25 transition-colors cursor-pointer"
+          >
+            <Smartphone className="h-4 w-4" />
+            <span>
+              {isInstalled ? t('pwa.installed') : t('pwa.installBtn')}
+            </span>
+          </button>
         </div>
       </section>
     </div>

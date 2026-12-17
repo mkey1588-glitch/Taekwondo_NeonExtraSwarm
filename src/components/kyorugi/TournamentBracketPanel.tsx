@@ -641,8 +641,17 @@ export function TournamentBracketPanel({
           )}
 
           {/* 4-ROUND 16-PLAYER OLYMPIC KNOCKOUT BRACKET TREE */}
-          <div className="hud-card overflow-x-auto rounded-2xl p-4 sm:p-5">
-            <div className="grid min-w-[920px] grid-cols-4 gap-3.5">
+          <div className="hud-card w-full max-w-full overflow-x-auto rounded-2xl p-3 sm:p-5">
+            <div className="mb-2 flex items-center justify-between text-[10px] font-semibold text-[#A9B2C3] lg:hidden">
+              <span>
+                {locale === 'zh'
+                  ? '← 左右滑动浏览完整 16强 → 金牌决赛 晋级签表 →'
+                  : locale === 'ko'
+                    ? '← 좌우로 스크롤하여 16강~결승 대진표를 확인하세요 →'
+                    : '← Swipe horizontally to view full R16 → Gold Final bracket →'}
+              </span>
+            </div>
+            <div className="grid min-w-[860px] grid-cols-4 gap-3 sm:min-w-[920px] sm:gap-3.5">
               {(
                 [
                   { stage: 'r16' as const, slots: stagesMap.r16 },

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Award,
+  Camera,
   CheckCircle2,
   Gavel,
   Play,
@@ -234,17 +235,19 @@ export function SimsaPage({
     },
   ];
 
+  const poseCoachCount = Object.keys(state.bestPoseCoachScores ?? {}).length;
+
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl space-y-6 overflow-x-clip px-3.5 py-5 sm:px-6 sm:py-6 lg:px-8">
       {/* CEREMONIAL SIMSA HALL BANNER */}
-      <header className="hud-card korean-lattice relative overflow-hidden rounded-2xl p-6 sm:p-8">
+      <header className="hud-card korean-lattice relative overflow-hidden rounded-2xl p-4 sm:p-8">
         <div className="taegeuk-accent-bar absolute inset-x-0 top-0 h-1" />
 
         <div className="grid items-center gap-6 lg:grid-cols-12">
-          <div className="lg:col-span-7">
+          <div className="min-w-0 lg:col-span-7">
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex items-center gap-2 rounded-full border border-gold/40 bg-gold/15 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.2em] text-gold-bright">
-                <Award className="h-3.5 w-3.5" />
+              <div className="inline-flex items-center gap-2 rounded-full border border-gold/40 bg-gold/15 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.14em] sm:tracking-[0.2em] text-gold-bright">
+                <Award className="h-3.5 w-3.5 shrink-0" />
                 <span>
                   {pick({
                     zh: '国技院全阶色带与黑带升段评审委员会',
@@ -256,10 +259,10 @@ export function SimsaPage({
               <KoreanTerm hangul="승급 심사장" romanization="Seunggeup Simsajang" size="xs" />
             </div>
 
-            <h1 className="mt-2 font-display-regal text-3xl font-black tracking-tight text-hanji sm:text-4xl">
+            <h1 className="mt-2 font-display-regal text-2xl font-black tracking-tight text-hanji sm:text-4xl">
               {t('simsa.title')}
             </h1>
-            <p className="mt-1.5 max-w-2xl text-sm text-hanji-muted">
+            <p className="mt-1.5 max-w-2xl text-xs sm:text-sm text-hanji-muted">
               {pick({
                 zh: '完整涵盖 10 级白带 → 9 级白黄带 → 8 级黄带 → 7 级黄绿带 → 6 级绿带 → 5 级绿蓝带 → 4 级蓝带 → 3 级蓝红带 → 2 级红带 → 1 级红黑带与黑带一至九段。通过三审官理论、品势与实战裁决即可获颁可下载电子级证/段证。',
                 en: 'Ascend across all 10 color belts (including every striped intermediate Geup!) through 9th Dan Supreme Grandmaster. Face the 3-Judge Board across Oral Theory, Poomsae Order, and WT Kyorugi Rulings to earn signed digital certificates.',
@@ -299,13 +302,13 @@ export function SimsaPage({
           </div>
 
           {/* Right: Current Belt Showcase + Immediate Simsa Launch CTA */}
-          <div className="lg:col-span-5">
-            <div className="rounded-2xl border border-gold/25 bg-dojang-deep/90 p-5">
+          <div className="min-w-0 lg:col-span-5">
+            <div className="rounded-2xl border border-gold/25 bg-dojang-deep/90 p-4 sm:p-5">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold uppercase tracking-wider text-hanji-muted">
+                <span className="truncate font-semibold uppercase tracking-wider text-hanji-muted">
                   {state.playerName}
                 </span>
-                <span className="font-score font-bold text-gold">
+                <span className="shrink-0 font-score font-bold text-gold">
                   {pick({
                     zh: `第 ${currentRankIndex + 1} / ${BELT_RANKS.length} 阶`,
                     en: `RANK ${currentRankIndex + 1} / ${BELT_RANKS.length}`,
@@ -330,7 +333,7 @@ export function SimsaPage({
                     soundEngine.playClapper();
                     handleStartExam(nextExamForHero.id);
                   }}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-gold via-[#F5C754] to-[#E2A523] px-5 py-3 text-xs font-black uppercase tracking-wider text-obsidian shadow-[0_12px_26px_-8px_rgba(240,185,58,0.65)] transition hover:brightness-110 active:scale-[0.99]"
+                  className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-gold via-[#F5C754] to-[#E2A523] px-5 py-3 text-xs font-black uppercase tracking-wider text-obsidian shadow-[0_12px_26px_-8px_rgba(240,185,58,0.65)] transition hover:brightness-110 active:scale-[0.99] cursor-pointer"
                 >
                   <Play className="h-4 w-4 fill-current" />
                   <span>
@@ -348,13 +351,31 @@ export function SimsaPage({
                   </span>
                 </button>
               )}
+
+              {/* Pre-Exam AI Camera Pose Coach Check CTA */}
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  onNavigate('poomsae', { tab: 'coach' });
+                }}
+                className="mt-2.5 flex min-h-[40px] w-full items-center justify-between gap-2 rounded-xl border border-jade/35 bg-jade/10 px-3.5 py-2 text-left text-xs font-bold text-jade transition hover:bg-jade/20 cursor-pointer"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <Camera className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{t('poseCoach.simsaCta')}</span>
+                </span>
+                <span className="shrink-0 rounded-full bg-jade/20 px-2 py-0.5 font-score text-[10px]">
+                  {poseCoachCount}/8
+                </span>
+              </button>
             </div>
           </div>
         </div>
 
         {/* Section Tabs */}
         <nav
-          className="mt-6 flex flex-wrap gap-2 border-t border-white/10 pt-5"
+          className="mt-5 flex flex-wrap gap-2 border-t border-white/10 pt-4"
           aria-label="Simsa Hall sections"
         >
           {tabs.map((tab) => {
@@ -367,7 +388,7 @@ export function SimsaPage({
                   soundEngine.playUiClick();
                   setActiveTab(tab.id);
                 }}
-                className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold transition sm:text-sm ${
+                className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold transition sm:text-sm cursor-pointer ${
                   active
                     ? 'border-gold bg-gold/15 text-gold-bright shadow-[0_0_20px_-8px_rgba(240,185,58,0.55)]'
                     : 'border-white/10 bg-dojang-deep/75 text-hanji-muted hover:border-white/25 hover:text-hanji'
@@ -417,6 +438,7 @@ export function SimsaPage({
           onTrainDrills={(beltId) =>
             onNavigate('kyorugi', { tab: 'drills', beltId })
           }
+          onOpenPoseCoach={() => onNavigate('poomsae', { tab: 'coach' })}
         />
       )}
 
@@ -455,7 +477,7 @@ export function SimsaPage({
                       setActiveExamId(exam.id);
                       setLastEarnedCertForExam(null);
                     }}
-                    className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                    className={`inline-flex min-h-[38px] items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
                       selected
                         ? 'border-gold bg-gold/15 text-gold-bright'
                         : passed

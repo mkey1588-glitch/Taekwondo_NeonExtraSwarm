@@ -83,6 +83,7 @@ import {
 } from '../components/kyorugi/OctagonCanvas';
 import { BroadcastHUD } from '../components/kyorugi/BroadcastHUD';
 import { ActionDeck } from '../components/kyorugi/ActionDeck';
+import { TouchArcadeOverlay } from '../components/kyorugi/TouchArcadeOverlay';
 import { IVRReplayModal } from '../components/kyorugi/IVRReplayModal';
 import { PostMatchScorecard } from '../components/kyorugi/PostMatchScorecard';
 import { MatchSetupPanel } from '../components/kyorugi/MatchSetupPanel';
@@ -150,6 +151,29 @@ export function KyorugiArena(props: PageProps) {
   const [roundDurationSec, setRoundDurationSec] = useState<45 | 60 | 120>(60);
   const [isPaused, setIsPaused] = useState(false);
   const [gamepadCount, setGamepadCount] = useState(0);
+
+  // v6.0 Touch Arcade Overlay: auto-enabled on coarse-pointer / <1024px viewports, toggleable anytime!
+  const [touchPadEnabled, setTouchPadEnabled] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      window.innerWidth < 1024 ||
+      Boolean(window.matchMedia?.('(pointer: coarse)').matches)
+    );
+  });
+  const touchPadManualRef = useRef(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => {
+      if (touchPadManualRef.current) return;
+      const shouldShow =
+        window.innerWidth < 1024 ||
+        Boolean(window.matchMedia?.('(pointer: coarse)').matches);
+      setTouchPadEnabled(shouldShow);
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   // v5.0 Active Olympic Tournament bout context
   const [activeTournamentBout, setActiveTournamentBout] = useState<{
@@ -506,6 +530,21 @@ export function KyorugiArena(props: PageProps) {
         setIsDemoPlaying(false);
       }
       inputRef.current.blockZone = zone;
+    },
+    [ensureBoutActiveIfReady]
+  );
+
+  const handleTouchDirectionalMove = useCallback(
+    (dir: { left: boolean; right: boolean; up: boolean; down: boolean }) => {
+      if (dir.left || dir.right || dir.up || dir.down) {
+        soundEngine.unlockAudio();
+        ensureBoutActiveIfReady();
+        setIsDemoPlaying(false);
+      }
+      inputRef.current.moveLeft = dir.left;
+      inputRef.current.moveRight = dir.right;
+      inputRef.current.moveUp = dir.up;
+      inputRef.current.moveDown = dir.down;
     },
     [ensureBoutActiveIfReady]
   );
@@ -1342,8 +1381,8 @@ export function KyorugiArena(props: PageProps) {
   );
 
   return (
-    <div className="mx-auto max-w-7xl space-y-4 px-4 py-5 sm:px-6">
-      {/* Header & 4 Primary v2.0 Mode Tabs */}
+    <div className="mx-auto max-w-7xl space-y-3 overflow-x-clip px-3 py-4 sm:space-y-4 sm:px-6 sm:py-5">
+      {/* Header & 5 Primary Mode Tabs */}
       <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -1359,7 +1398,7 @@ export function KyorugiArena(props: PageProps) {
 
         {/* 5 Tabs: Match | Olympic 16-Bracket | Belt Drills | 3D Replay & Review | Center Referee Lab */}
         <div
-          className="inline-flex flex-wrap rounded-xl border border-white/12 bg-[#0D131F] p-1"
+          className="flex w-full max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-white/12 bg-[#0D131F] p-1 lg:inline-flex lg:w-auto lg:flex-wrap"
           role="tablist"
           aria-label="Kyorugi Arena Modes"
         >
@@ -1625,17 +1664,42 @@ export function KyorugiArena(props: PageProps) {
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.unlockAudio();
-                soundEngine.speakKorean('차렷, 경례, 준비, 시작');
-              }}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-[11px] font-semibold text-[#A9B2C3] hover:text-[#FFD466]"
-            >
-              <Volume2 className="h-3.5 w-3.5" />
-              {locale === 'zh' ? '韩语裁判口令试听' : 'Korean Ref Audio'}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  touchPadManualRef.current = true;
+                  setTouchPadEnabled((v) => !v);
+                }}
+                aria-pressed={touchPadEnabled}
+                className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
+                  touchPadEnabled
+                    ? 'border-[#38BDF8] bg-[#1E6BFF]/25 text-white shadow-[0_0_12px_-3px_#38BDF8]'
+                    : 'border-white/12 bg-white/5 text-[#A9B2C3] hover:border-white/25 hover:text-white'
+                }`}
+              >
+                <Gamepad2 className="h-3.5 w-3.5 text-[#38BDF8]" />
+                <span>{t('touch.toggleLabel')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.unlockAudio();
+                  soundEngine.speakKorean('차렷, 경례, 준비, 시작');
+                }}
+                className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-[11px] font-semibold text-[#A9B2C3] hover:text-[#FFD466]"
+              >
+                <Volume2 className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">
+                  {locale === 'zh' ? '韩语裁判口令试听' : 'Korean Ref Audio'}
+                </span>
+                <span className="sm:hidden">
+                  {locale === 'zh' ? '口令' : 'Audio'}
+                </span>
+              </button>
+            </div>
           </div>
 
           {/* TRUE 3D OLYMPIC OCTAGON CANVAS */}
@@ -1708,22 +1772,44 @@ export function KyorugiArena(props: PageProps) {
             )}
           </div>
 
-          {/* 9-Footwork / 3-Feint / 3-Zone-Block / 9-Strike Tactical Action Deck */}
-          <ActionDeck
-            chung={sim.chung}
-            disabled={
-              isPaused ||
-              Boolean(activeIvrIncident) ||
-              (activeTab === 'match' &&
-                matchPhase === 'live' &&
-                sim.matchState.status === 'finished')
-            }
-            highlightMoveId={highlightedDrillMove}
-            onTriggerAttack={triggerAttack}
-            onTriggerFootwork={triggerFootwork}
-            onTriggerFeint={triggerFeint}
-            onHoldBlock={holdBlock}
-          />
+          {/* v6.0 Mobile & Tablet Virtual Joystick + Curved Touch Arcade Overlay */}
+          {touchPadEnabled && (
+            <TouchArcadeOverlay
+              chung={sim.chung}
+              disabled={
+                isPaused ||
+                Boolean(activeIvrIncident) ||
+                (activeTab === 'match' &&
+                  matchPhase === 'live' &&
+                  sim.matchState.status === 'finished')
+              }
+              highlightMoveId={highlightedDrillMove}
+              onDirectionalMove={handleTouchDirectionalMove}
+              onTriggerFootwork={triggerFootwork}
+              onTriggerFeint={triggerFeint}
+              onHoldBlock={holdBlock}
+              onTriggerAttack={triggerAttack}
+            />
+          )}
+
+          {/* 9-Footwork / 3-Feint / 3-Zone-Block / 9-Strike Tactical Action Deck (compact on mobile when Touch Pad is active) */}
+          <div className={touchPadEnabled ? 'hidden lg:block' : 'block'}>
+            <ActionDeck
+              chung={sim.chung}
+              disabled={
+                isPaused ||
+                Boolean(activeIvrIncident) ||
+                (activeTab === 'match' &&
+                  matchPhase === 'live' &&
+                  sim.matchState.status === 'finished')
+              }
+              highlightMoveId={highlightedDrillMove}
+              onTriggerAttack={triggerAttack}
+              onTriggerFootwork={triggerFootwork}
+              onTriggerFeint={triggerFeint}
+              onHoldBlock={holdBlock}
+            />
+          </div>
 
           {/* Local 2P Keybind Strip (P1 Chung vs P2 Hong + Gamepad API status) */}
           {activeTab === 'match' && controlMode === 'local-2p' && (

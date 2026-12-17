@@ -146,12 +146,12 @@ export function BroadcastHUD({
 
   return (
     <div className="space-y-2">
-      <div className="hud-card relative overflow-hidden rounded-2xl border border-white/12 p-3 sm:p-4">
+      <div className="hud-card relative overflow-hidden rounded-2xl border border-white/12 p-2.5 sm:p-4">
         <div className="taegeuk-accent-bar absolute inset-x-0 top-0 h-[3px]" />
 
-        <div className="grid grid-cols-1 items-center gap-3 md:grid-cols-[1fr_auto_1fr]">
+        <div className="grid grid-cols-1 items-center gap-2 sm:gap-3 md:grid-cols-[1fr_auto_1fr]">
           {/* LEFT: CHUNG (BLUE - PLAYER) */}
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-[#1E6BFF]/35 bg-gradient-to-r from-[#1E6BFF]/22 via-[#1E6BFF]/10 to-transparent px-3.5 py-2.5">
+          <div className="flex min-w-0 items-center justify-between gap-2.5 rounded-xl border border-[#1E6BFF]/35 bg-gradient-to-r from-[#1E6BFF]/22 via-[#1E6BFF]/10 to-transparent px-3 py-2 sm:gap-3 sm:px-3.5 sm:py-2.5">
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <KoreanTerm
@@ -231,8 +231,8 @@ export function BroadcastHUD({
               </div>
             </div>
 
-            <div className="chung-glow flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-xl border border-[#4C8DFF]/50 bg-[#07142C]/90 sm:h-[72px] sm:w-[72px]">
-              <span className="font-score text-3xl font-extrabold leading-none text-white sm:text-4xl">
+            <div className="chung-glow flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-xl border border-[#4C8DFF]/50 bg-[#07142C]/90 sm:h-[72px] sm:w-[72px]">
+              <span className="font-score text-2xl font-extrabold leading-none text-white sm:text-4xl">
                 {trainingMode ? trainingHits : chungScore}
               </span>
               <span className="mt-0.5 text-[9px] font-semibold tracking-widest text-[#93C5FD]">
@@ -342,7 +342,7 @@ export function BroadcastHUD({
           </div>
 
           {/* RIGHT: HONG (RED - AI) */}
-          <div className="flex flex-row-reverse items-center justify-between gap-3 rounded-xl border border-[#E63946]/35 bg-gradient-to-l from-[#E63946]/22 via-[#E63946]/10 to-transparent px-3.5 py-2.5">
+          <div className="flex min-w-0 flex-row-reverse items-center justify-between gap-2.5 rounded-xl border border-[#E63946]/35 bg-gradient-to-l from-[#E63946]/22 via-[#E63946]/10 to-transparent px-3 py-2 sm:gap-3 sm:px-3.5 sm:py-2.5">
             <div className="min-w-0 flex-1 text-right">
               <div className="flex flex-wrap items-center justify-end gap-2">
                 <span className="truncate text-xs font-medium text-[#A9B2C3]">
@@ -440,8 +440,8 @@ export function BroadcastHUD({
               </div>
             </div>
 
-            <div className="hong-glow flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-xl border border-[#FF5A67]/50 bg-[#2A090F]/90 sm:h-[72px] sm:w-[72px]">
-              <span className="font-score text-3xl font-extrabold leading-none text-white sm:text-4xl">
+            <div className="hong-glow flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-xl border border-[#FF5A67]/50 bg-[#2A090F]/90 sm:h-[72px] sm:w-[72px]">
+              <span className="font-score text-2xl font-extrabold leading-none text-white sm:text-4xl">
                 {trainingMode ? `${activeThreshold}` : hongScore}
               </span>
               <span className="mt-0.5 text-[9px] font-semibold tracking-widest text-[#FCA5A5]">

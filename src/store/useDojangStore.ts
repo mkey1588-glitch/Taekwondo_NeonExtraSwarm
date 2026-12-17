@@ -9,6 +9,7 @@ import React, {
 import type {
   AudioSettings,
   BeltRankId,
+  DojangProfileBackup,
   DojangState,
   DrillCompletionRecord,
   KyorugiMatchRecord,
@@ -17,6 +18,7 @@ import type {
   MedalRecord,
   OlympicTournamentState,
   PoomsaeScoreBreakdown,
+  PoseCoachTargetId,
   SimsaCertificate,
 } from '../types/taekwondo';
 import { soundEngine } from '../audio/soundEngine';
@@ -410,6 +412,7 @@ export function createInitialDojangState(): DojangState {
     activeTournament: null,
     olympicMedals: [],
     worldRankingPoints: 0,
+    bestPoseCoachScores: {},
     terminologyBestScore: 0,
     audio: {
       muted: false,
@@ -471,6 +474,11 @@ function loadInitialState(): DojangState {
         typeof parsed.worldRankingPoints === 'number'
           ? parsed.worldRankingPoints
           : 0,
+      bestPoseCoachScores:
+        parsed.bestPoseCoachScores &&
+        typeof parsed.bestPoseCoachScores === 'object'
+          ? parsed.bestPoseCoachScores
+          : {},
     };
 
     const today = todayISO();
@@ -516,6 +524,189 @@ export interface RecordDrillResultInput {
   xpReward?: number;
 }
 
+export interface ImportProfileResult {
+  ok: boolean;
+  error?: string;
+  importedBelt?: BeltRankId;
+  importedXP?: number;
+}
+
+export const PROFILE_BACKUP_SCHEMA_VERSION = 6;
+
+/**
+ * Pure serializer for JSON training profile backup (`DojangProfileBackup`).
+ */
+export function serializeProfileBackup(state: DojangState): string {
+  const payload: DojangProfileBackup = {
+    schemaVersion: PROFILE_BACKUP_SCHEMA_VERSION,
+    exportedAt: new Date().toISOString(),
+    app: 'kukkiwon-academy',
+    state,
+  };
+  return JSON.stringify(payload, null, 2);
+}
+
+function clampFiniteInt(val: unknown, min: number, max: number, fallback: number): number {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(val)));
+}
+
+/**
+ * Pure strict validator & sanitizer for restoring a `DojangProfileBackup` JSON payload.
+ * Rejects malformed JSON, wrong `app` signature, unsupported `schemaVersion`, or missing state,
+ * and clamps/sanitizes every numeric/string/enum field safely.
+ */
+export function parseAndSanitizeProfileBackup(
+  raw: string
+): { ok: true; state: DojangState } | { ok: false; error: string } {
+  if (typeof raw !== 'string' || raw.trim().length === 0) {
+    return { ok: false, error: 'Empty backup file.' };
+  }
+  if (raw.length > 5_000_000) {
+    return { ok: false, error: 'Backup file exceeds 5MB safety limit.' };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { ok: false, error: 'Invalid JSON syntax.' };
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { ok: false, error: 'Backup root must be a JSON object.' };
+  }
+
+  const obj = parsed as Record<string, unknown>;
+  if (obj.app !== 'kukkiwon-academy') {
+    return { ok: false, error: 'Not a valid Kukkiwon Academy backup file.' };
+  }
+  if (
+    typeof obj.schemaVersion !== 'number' ||
+    !Number.isInteger(obj.schemaVersion) ||
+    obj.schemaVersion < 1 ||
+    obj.schemaVersion > PROFILE_BACKUP_SCHEMA_VERSION
+  ) {
+    return { ok: false, error: 'Unsupported backup schema version.' };
+  }
+  if (!obj.state || typeof obj.state !== 'object' || Array.isArray(obj.state)) {
+    return { ok: false, error: 'Backup is missing state payload.' };
+  }
+
+  const rawState = obj.state as Partial<DojangState>;
+  const base = createInitialDojangState();
+
+  const validLocale: Locale =
+    rawState.locale === 'zh' || rawState.locale === 'en' || rawState.locale === 'ko'
+      ? rawState.locale
+      : base.locale;
+
+  const validBelt: BeltRankId =
+    typeof rawState.currentBeltId === 'string' &&
+    BELT_ORDER.includes(rawState.currentBeltId as BeltRankId)
+      ? (rawState.currentBeltId as BeltRankId)
+      : '10-geup';
+
+  const cleanName =
+    typeof rawState.playerName === 'string'
+      ? rawState.playerName
+          .replace(/[<>]/g, '')
+          .trim()
+          .slice(0, 32) || base.playerName
+      : base.playerName;
+
+  const sanitizedPoseScores: Record<string, number> = {};
+  if (
+    rawState.bestPoseCoachScores &&
+    typeof rawState.bestPoseCoachScores === 'object' &&
+    !Array.isArray(rawState.bestPoseCoachScores)
+  ) {
+    for (const [k, v] of Object.entries(rawState.bestPoseCoachScores)) {
+      if (typeof k === 'string' && k.length <= 40) {
+        sanitizedPoseScores[k] = clampFiniteInt(v, 0, 100, 0);
+      }
+    }
+  }
+
+  const sanitizedAudio: AudioSettings = {
+    muted: Boolean(rawState.audio?.muted ?? base.audio.muted),
+    volume:
+      typeof rawState.audio?.volume === 'number' &&
+      Number.isFinite(rawState.audio.volume)
+        ? Math.max(0, Math.min(1, rawState.audio.volume))
+        : base.audio.volume,
+    sfxEnabled: Boolean(rawState.audio?.sfxEnabled ?? base.audio.sfxEnabled),
+    voiceEnabled: Boolean(
+      rawState.audio?.voiceEnabled ?? base.audio.voiceEnabled
+    ),
+  };
+
+  const restored: DojangState = {
+    ...base,
+    locale: validLocale,
+    playerName: cleanName,
+    currentBeltId: validBelt,
+    xp: clampFiniteInt(rawState.xp, 0, 10_000_000, base.xp),
+    streakDays: clampFiniteInt(rawState.streakDays, 1, 36500, base.streakDays),
+    lastActiveDate:
+      typeof rawState.lastActiveDate === 'string' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(rawState.lastActiveDate)
+        ? rawState.lastActiveDate
+        : todayISO(),
+    olympicRating: clampFiniteInt(rawState.olympicRating, 800, 4000, 1200),
+    poomsaeRecords:
+      rawState.poomsaeRecords && typeof rawState.poomsaeRecords === 'object'
+        ? rawState.poomsaeRecords
+        : {},
+    kyorugiHistory: Array.isArray(rawState.kyorugiHistory)
+      ? rawState.kyorugiHistory.slice(0, 30)
+      : [],
+    kyorugiWins: clampFiniteInt(rawState.kyorugiWins, 0, 100000, 0),
+    kyorugiLosses: clampFiniteInt(rawState.kyorugiLosses, 0, 100000, 0),
+    refereeCorrect: clampFiniteInt(rawState.refereeCorrect, 0, 100000, 0),
+    refereeAttempted: clampFiniteInt(rawState.refereeAttempted, 0, 100000, 0),
+    refereeBestStreak: clampFiniteInt(rawState.refereeBestStreak, 0, 100000, 0),
+    masteredTechniqueIds: Array.isArray(rawState.masteredTechniqueIds)
+      ? rawState.masteredTechniqueIds.filter((s): s is string => typeof s === 'string').slice(0, 200)
+      : [],
+    passedExamIds: Array.isArray(rawState.passedExamIds)
+      ? rawState.passedExamIds.filter((s): s is string => typeof s === 'string').slice(0, 50)
+      : [],
+    certificates: Array.isArray(rawState.certificates)
+      ? rawState.certificates.slice(0, 50)
+      : [],
+    completedQuestIds: Array.isArray(rawState.completedQuestIds)
+      ? rawState.completedQuestIds.filter((s): s is string => typeof s === 'string').slice(0, 50)
+      : [],
+    questProgress:
+      rawState.questProgress && typeof rawState.questProgress === 'object'
+        ? rawState.questProgress
+        : {},
+    completedDrills:
+      rawState.completedDrills && typeof rawState.completedDrills === 'object'
+        ? rawState.completedDrills
+        : {},
+    lastReplays: Array.isArray(rawState.lastReplays)
+      ? rawState.lastReplays.slice(0, 3)
+      : [],
+    activeTournament: rawState.activeTournament ?? null,
+    olympicMedals: Array.isArray(rawState.olympicMedals)
+      ? rawState.olympicMedals.slice(0, 100)
+      : [],
+    worldRankingPoints: clampFiniteInt(rawState.worldRankingPoints, 0, 1_000_000, 0),
+    bestPoseCoachScores: sanitizedPoseScores,
+    terminologyBestScore: clampFiniteInt(
+      rawState.terminologyBestScore,
+      0,
+      1_000_000,
+      0
+    ),
+    audio: sanitizedAudio,
+  };
+
+  return { ok: true, state: restored };
+}
+
 export interface DojangStoreContextValue {
   state: DojangState;
   currentBeltVisual: BeltVisualSpec;
@@ -547,6 +738,13 @@ export interface DojangStoreContextValue {
   setActiveTournament: (tournament: OlympicTournamentState | null) => void;
   awardTournamentMedal: (record: MedalRecord) => boolean;
   addWorldRankingPoints: (points: number) => void;
+  recordPoseCoachScore: (
+    targetId: PoseCoachTargetId,
+    score: number,
+    xpReward?: number
+  ) => { xpEarned: number; isNewBest: boolean };
+  exportProfileJson: () => string;
+  importProfileJson: (raw: string) => ImportProfileResult;
   passSimsaExam: (input: PassSimsaExamInput) => SimsaCertificate;
   completeDailyQuest: (questId: string, xpReward?: number) => boolean;
   incrementQuestProgress: (questId: string, delta?: number) => void;
@@ -894,6 +1092,61 @@ export function DojangStoreProvider({
     }));
   }, []);
 
+  const recordPoseCoachScore = useCallback(
+    (targetId: PoseCoachTargetId, score: number, xpReward?: number) => {
+      const clampedScore = Math.max(0, Math.min(100, Math.round(score)));
+      let xpEarned = 0;
+      let isNewBest = false;
+
+      setState((prev) => {
+        const prevBest = prev.bestPoseCoachScores[targetId] ?? 0;
+        isNewBest = clampedScore > prevBest;
+        xpEarned =
+          xpReward ??
+          Math.max(
+            20,
+            Math.round(clampedScore * 0.65) + (isNewBest ? 25 : 0)
+          );
+        return {
+          ...prev,
+          xp: prev.xp + xpEarned,
+          lastActiveDate: todayISO(),
+          bestPoseCoachScores: {
+            ...prev.bestPoseCoachScores,
+            [targetId]: Math.max(prevBest, clampedScore),
+          },
+        };
+      });
+
+      return { xpEarned, isNewBest };
+    },
+    []
+  );
+
+  const exportProfileJson = useCallback(() => {
+    return serializeProfileBackup(state);
+  }, [state]);
+
+  const importProfileJson = useCallback((raw: string): ImportProfileResult => {
+    const parsed = parseAndSanitizeProfileBackup(raw);
+    if (!parsed.ok) {
+      return { ok: false, error: parsed.error };
+    }
+    setState(parsed.state);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed.state));
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+    return {
+      ok: true,
+      importedBelt: parsed.state.currentBeltId,
+      importedXP: parsed.state.xp,
+    };
+  }, []);
+
   const passSimsaExam = useCallback(
     (input: PassSimsaExamInput): SimsaCertificate => {
       const certNo = `KKW-${new Date().getFullYear()}-${Math.floor(
@@ -1038,6 +1291,9 @@ export function DojangStoreProvider({
       setActiveTournament,
       awardTournamentMedal,
       addWorldRankingPoints,
+      recordPoseCoachScore,
+      exportProfileJson,
+      importProfileJson,
       passSimsaExam,
       completeDailyQuest,
       incrementQuestProgress,
@@ -1063,6 +1319,9 @@ export function DojangStoreProvider({
       setActiveTournament,
       awardTournamentMedal,
       addWorldRankingPoints,
+      recordPoseCoachScore,
+      exportProfileJson,
+      importProfileJson,
       passSimsaExam,
       completeDailyQuest,
       incrementQuestProgress,

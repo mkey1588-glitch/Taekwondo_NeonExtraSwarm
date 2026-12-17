@@ -1,0 +1,20 @@
+{
+  "name": "Kukkiwon 3D Taekwondo Academy",
+  "short_name": "Kukkiwon 3D",
+  "description": "AAA 3D Kukkiwon Poomsae, Olympic Kyorugi, AI Pose Coach & Simsa Academy",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#090C12",
+  "background_color": "#090C12",
+  "categories": ["education", "sports", "games"],
+  "icons": [
+    {
+      "src": "/assets/kukkiwon-emblem.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -179,7 +179,7 @@ export const CombatCodexPanel: React.FC<CombatCodexPanelProps> = ({
   return (
     <div className="space-y-8">
       {/* Top Filter & Direct Drill Launch Bar */}
-      <div className="hud-card flex flex-wrap items-center justify-between gap-4 rounded-2xl p-5">
+      <div className="hud-card flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 sm:p-5">
         <div className="flex flex-wrap gap-2">
           {sectionButtons.map((btn) => {
             const active = section === btn.id;
@@ -191,7 +191,7 @@ export const CombatCodexPanel: React.FC<CombatCodexPanelProps> = ({
                   soundEngine.playUiClick();
                   setSection(btn.id);
                 }}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
+                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
                   active
                     ? 'border-gold bg-gold/15 text-gold-bright'
                     : 'border-white/10 bg-dojang-deep text-hanji-muted hover:border-white/25 hover:text-hanji'
@@ -210,7 +210,7 @@ export const CombatCodexPanel: React.FC<CombatCodexPanelProps> = ({
             soundEngine.playClapper();
             onTrainDrills();
           }}
-          className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-gold via-[#F5C754] to-[#E2A523] px-4 py-2.5 text-xs font-black uppercase tracking-wider text-obsidian shadow-[0_10px_24px_-8px_rgba(240,185,58,0.65)] transition hover:brightness-110 cursor-pointer"
+          className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-gradient-to-r from-gold via-[#F5C754] to-[#E2A523] px-4 py-2.5 text-xs font-black uppercase tracking-wider text-obsidian shadow-[0_10px_24px_-8px_rgba(240,185,58,0.65)] transition hover:brightness-110 cursor-pointer"
         >
           <Play className="h-3.5 w-3.5 fill-current" />
           <span>{t('codex.trainInDrills')}</span>
@@ -219,7 +219,7 @@ export const CombatCodexPanel: React.FC<CombatCodexPanelProps> = ({
 
       {/* 1. 9 TACTICAL FOOTWORKS */}
       {(section === 'all' || section === 'footwork') && (
-        <section className="hud-card rounded-2xl p-6 sm:p-8">
+        <section className="hud-card rounded-2xl p-4 sm:p-8">
           <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
             <div>
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-chung-bright">
@@ -337,7 +337,7 @@ export const CombatCodexPanel: React.FC<CombatCodexPanelProps> = ({
 
       {/* 2. 3 FEINTS & RHYTHM BOUNCING */}
       {(section === 'all' || section === 'feints') && (
-        <section className="hud-card rounded-2xl p-6 sm:p-8">
+        <section className="hud-card rounded-2xl p-4 sm:p-8">
           <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
             <div>
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-gold">
@@ -447,7 +447,7 @@ export const CombatCodexPanel: React.FC<CombatCodexPanelProps> = ({
 
       {/* 3. HIGH / MID / LOW 3-ZONE ACTIVE BLOCKS */}
       {(section === 'all' || section === 'blocks') && (
-        <section className="hud-card rounded-2xl p-6 sm:p-8">
+        <section className="hud-card rounded-2xl p-4 sm:p-8">
           <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
             <div>
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-jade">
@@ -580,7 +580,7 @@ export const CombatCodexPanel: React.FC<CombatCodexPanelProps> = ({
 
       {/* 4. WHITE -> BLACK BELT KICK COMBINATIONS */}
       {(section === 'all' || section === 'combos') && (
-        <section className="hud-card rounded-2xl p-6 sm:p-8">
+        <section className="hud-card rounded-2xl p-4 sm:p-8">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
             <div>
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-hong-bright">

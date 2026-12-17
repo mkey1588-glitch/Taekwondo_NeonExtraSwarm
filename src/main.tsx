@@ -11,3 +11,16 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     </DojangStoreProvider>
   </React.StrictMode>
 );
+
+// Register offline PWA Service Worker cleanly in production builds only (never blocks Vite HMR)
+if (
+  import.meta.env.PROD &&
+  typeof window !== 'undefined' &&
+  'serviceWorker' in navigator
+) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {
+      // Gracefully ignore in restricted/incognito contexts
+    });
+  });
+}
